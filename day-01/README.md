@@ -275,6 +275,32 @@ same binary plus about 8.5 MB of Alpine userland.
   fails on a real arm64 host. `$BUILDPLATFORM`/`$TARGETARCH` solves this properly.
 - **Non-root works even in scratch.** A numeric `USER 10001:10001` needs no `/etc/passwd`.
 
+### Python and Node alternatives
+
+The challenge page has an optional bonus with the same server in Python (`http.server`) and Node
+(`http` module), both using only built-in libraries. Their Dockerfiles are a single stage:
+`FROM python:3.12-alpine` or `FROM node:24-alpine`, add a non-root user, copy the script, run it.
+
+They can't meet the 25 MB target, and a multi-stage build barely helps. Go compiles the app and
+its runtime into one static binary, so the image can be just that binary. Python and Node ship
+source code, so the image must also contain the interpreter, its standard library and libc.
+
+The base images alone are already over the limit (measured the same way as the results above):
+
+| Image | Size |
+|---|---|
+| Go on `scratch` (this solution) | 5.44 MB |
+| Go on Alpine (this solution) | 14 MB |
+| `python:3.12-alpine`, base image only | 53.2 MB |
+| `node:24-alpine`, base image only | 167 MB |
+
+The page estimates about 70 MB for Node. That's probably the compressed download size, while
+`docker images` shows the unpacked size on disk.
+
+**Takeaway:** the choice of language and runtime decides the image size more than any Dockerfile
+trick. Distroless base images or bundling the app into a standalone binary can shrink Python and
+Node images, but not close to a static Go binary on `scratch`.
+
 ---
 
 ## Resources
