@@ -1,1 +1,37 @@
 # advent-of-devops
+
+My solutions for [Advent of DevOps 2026](https://devops-daily.com/advent-of-devops) by DevOps Daily:
+25 hands-on DevOps challenges, one per day from December 1 to 25. Each day has its own folder
+(`day-01`, `day-02`, …) with a README covering the task, the concepts behind it, and my solution.
+
+## Days
+
+Status: ✅ done · 🚧 in progress · ⬜ not started
+
+| Day | Challenge | Topic | Difficulty | Folder | Status |
+|---|---|---|---|---|---|
+| 1 | [Build a Minimal Docker Image](https://devops-daily.com/advent-of-devops/day-1) | Docker | Beginner | [day-01](day-01/) | ✅ |
+| 2 | [Fix the Slow Docker Build](https://devops-daily.com/advent-of-devops/day-2) | Docker | Beginner | – | ⬜ |
+| 3 | [Add GitHub Actions CI](https://devops-daily.com/advent-of-devops/day-3) | CI/CD | Beginner | – | ⬜ |
+| 4 | [Speed Up CI with Caching](https://devops-daily.com/advent-of-devops/day-4) | CI/CD | Intermediate | – | ⬜ |
+| 5 | [Debug a Broken Container](https://devops-daily.com/advent-of-devops/day-5) | Docker | Beginner | – | ⬜ |
+| 6 | [Write a Small Terraform Module](https://devops-daily.com/advent-of-devops/day-6) | IaC | Intermediate | – | ⬜ |
+| 7 | [Improve the Terraform Module](https://devops-daily.com/advent-of-devops/day-7) | IaC | Advanced | – | ⬜ |
+| 8 | [Deploy a Small App on Kubernetes](https://devops-daily.com/advent-of-devops/day-8) | Kubernetes | Intermediate | – | ⬜ |
+| 9 | [Fix a Failing Pod](https://devops-daily.com/advent-of-devops/day-9) | Kubernetes | Intermediate | – | ⬜ |
+| 10 | [Wrap the App in a Helm Chart](https://devops-daily.com/advent-of-devops/day-10) | Kubernetes | Advanced | – | ⬜ |
+| 11 | [Basic Observability](https://devops-daily.com/advent-of-devops/day-11) | Prometheus/Grafana | Intermediate | – | ⬜ |
+| 12 | [Log Parsing](https://devops-daily.com/advent-of-devops/day-12) | Observability | Intermediate | – | ⬜ |
+| 13 | [Security Scan](https://devops-daily.com/advent-of-devops/day-13) | Security | Intermediate | – | ⬜ |
+| 14 | [Networking Debugging](https://devops-daily.com/advent-of-devops/day-14) | Kubernetes | Advanced | – | ⬜ |
+| 15 | [Bash Scripting Day](https://devops-daily.com/advent-of-devops/day-15) | Automation | Beginner | – | ⬜ |
+| 16 | [Autoscaling](https://devops-daily.com/advent-of-devops/day-16) | Kubernetes | Intermediate | – | ⬜ |
+| 17 | [Serverless Deploy](https://devops-daily.com/advent-of-devops/day-17) | AWS Lambda & API Gateway | Intermediate | – | ⬜ |
+| 18 | [Deploy a Static Site](https://devops-daily.com/advent-of-devops/day-18) | S3 & CloudFront | Beginner | – | ⬜ |
+| 19 | [Load Testing](https://devops-daily.com/advent-of-devops/day-19) | Performance | Intermediate | – | ⬜ |
+| 20 | [Secrets Management](https://devops-daily.com/advent-of-devops/day-20) | Security | Intermediate | – | ⬜ |
+| 21 | [Create a Reusable Template Repo](https://devops-daily.com/advent-of-devops/day-21) | Automation | Intermediate | – | ⬜ |
+| 22 | [Run a Local Cluster](https://devops-daily.com/advent-of-devops/day-22) | Kubernetes | Beginner | – | ⬜ |
+| 23 | [Container Networking Puzzle](https://devops-daily.com/advent-of-devops/day-23) | Docker | Advanced | – | ⬜ |
+| 24 | [Harden a Config](https://devops-daily.com/advent-of-devops/day-24) | Security | Advanced | – | ⬜ |
+| 25 | [Write Your DevOps Journey](https://devops-daily.com/advent-of-devops/day-25) | Career | Beginner | – | ⬜ |

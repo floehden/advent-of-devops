@@ -1,0 +1,40 @@
+# Scratch variant: the final image contains nothing but the binary.
+# Build: docker build -f Dockerfile.scratch -t advent-day1:scratch .
+
+# ---------- Stage 1: Build ----------
+# Run the builder natively on the build machine and cross-compile for the target.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
+
+# Set automatically by BuildKit from --platform (defaults to the host platform)
+ARG TARGETOS TARGETARCH
+
+# Set the working directory
+WORKDIR /app
+
+# Copy and download dependencies (cached as long as go.mod doesn't change)
+COPY go.mod ./
+RUN go mod download
+
+# Copy only the source code
+COPY *.go ./
+
+# Build a fully static, stripped binary for the target platform.
+# Static linking is required here: scratch has no libc to link against.
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w" -o main .
+
+# ---------- Stage 2: Run ----------
+# Empty base image: no shell, no package manager, no libc, no /etc/passwd.
+FROM scratch
+
+# Copy the binary from the builder stage
+COPY --from=builder /app/main /main
+
+# Numeric UID/GID works without an /etc/passwd entry
+USER 10001:10001
+
+# Expose the port the app runs on
+EXPOSE 8000
+
+# Run the application
+ENTRYPOINT ["/main"]
