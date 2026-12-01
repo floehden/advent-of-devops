@@ -285,17 +285,31 @@ They can't meet the 25 MB target, and a multi-stage build barely helps. Go compi
 its runtime into one static binary, so the image can be just that binary. Python and Node ship
 source code, so the image must also contain the interpreter, its standard library and libc.
 
-The base images alone are already over the limit (measured the same way as the results above):
+I built both in [bonus/](bonus/):
 
-| Image | Size |
-|---|---|
-| Go on `scratch` (this solution) | 5.44 MB |
-| Go on Alpine (this solution) | 14 MB |
-| `python:3.12-alpine`, base image only | 53.2 MB |
-| `node:24-alpine`, base image only | 167 MB |
+| File | Base | Build |
+|---|---|---|
+| [bonus/python/Dockerfile](bonus/python/Dockerfile) ([app.py](bonus/python/app.py)) | `python:3.12-alpine`, user `app` | `docker build -t advent-day1:python bonus/python` |
+| [bonus/node/Dockerfile](bonus/node/Dockerfile) ([app.js](bonus/node/app.js)) | `node:24-alpine`, built-in user `node` | `docker build -t advent-day1:node bonus/node` |
+
+Measured the same way as the Go results above (startup as the median of 3 runs; memory is the
+idle container's usage from `docker stats`):
+
+| Variant | Image size | Startup | Memory (idle) | Meets 25 MB? |
+|---|---|---|---|---|
+| Go on `scratch` | **5.44 MB** | 0.52 s | 2.3 MiB | ✅ |
+| Go on Alpine | **14 MB** | 0.51 s | 2.1 MiB | ✅ |
+| Python on Alpine | **53.2 MB** | 0.68 s | 12.1 MiB | ❌ |
+| Node on Alpine | **167 MB** | 0.55 s | 11.7 MiB | ❌ |
+
+All four answer `Hello from Advent of DevOps!` and run as non-root. The app code adds only a few
+hundred bytes, so the Python and Node images are essentially their base images.
 
 The page estimates about 70 MB for Node. That's probably the compressed download size, while
 `docker images` shows the unpacked size on disk.
+
+Startup is roughly the same for all four: most of the half second is Docker creating the
+container, not the app. The real differences are size (10× to 30×) and memory (about 5×).
 
 **Takeaway:** the choice of language and runtime decides the image size more than any Dockerfile
 trick. Distroless base images or bundling the app into a standalone binary can shrink Python and
