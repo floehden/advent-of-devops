@@ -275,6 +275,38 @@ same binary plus about 8.5 MB of Alpine userland.
   fails on a real arm64 host. `$BUILDPLATFORM`/`$TARGETARCH` solves this properly.
 - **Non-root works even in scratch.** A numeric `USER 10001:10001` needs no `/etc/passwd`.
 
+### Comparison with the reference solution
+
+The challenge page has its own Alpine and scratch Dockerfiles. I built both, and they come out at
+the same size as mine: **5.44 MB** on scratch and **13.9 MB** on Alpine (mine: 14 MB). Both work.
+The differences are in security, portability and a few outdated flags:
+
+| | Reference solution | Mine |
+|---|---|---|
+| scratch runs as | **root** (no `USER`) | UID 10001 |
+| Alpine base | `alpine:latest` | `alpine:3.22` (pinned) |
+| Cross-platform builds | builder runs on the target platform, so `--platform linux/amd64` compiles under emulation on an M-series Mac (correct, but slow) | builder runs natively and cross-compiles with `$TARGETARCH` |
+| Build cache | `-a` rebuilds every package each time | Go's build cache stays usable |
+| Dependencies | `COPY main.go` only (fine here, but no `go.mod`) | `go.mod` layer first, then `*.go` |
+| Paths in the binary | local build paths are baked in | removed with `-trimpath` |
+| Start command | `CMD` | `ENTRYPOINT` |
+
+Three of the reference flags have no effect here:
+
+- **`-installsuffix cgo`** is a workaround from before Go 1.10. Since then the build cache keeps
+  cgo and non-cgo builds apart on its own.
+- **`-extldflags "-static"`** passes options to the external C linker. With `CGO_ENABLED=0`, Go uses
+  its own internal linker, so the flag is ignored. Both reference builds produce exactly the same
+  5.44 MB binary.
+- **`-a`** forces all packages to rebuild. Same result, just slower builds.
+
+These flags are common in older blog posts. `CGO_ENABLED=0` plus `-ldflags '-s -w'` already does
+everything that matters.
+
+The reference Alpine version also uses `COPY --chown=appuser:appgroup`. That isn't needed: the
+user only has to execute the binary, not change it. Leaving root as the owner is slightly safer,
+since the process can't overwrite its own executable.
+
 ### Python and Node alternatives
 
 The challenge page has an optional bonus with the same server in Python (`http.server`) and Node
