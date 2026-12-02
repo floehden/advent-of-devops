@@ -292,6 +292,47 @@ About the page's explanation: its list of problems matches mine. Its timing tabl
 commands on the page. Its claim that the first build gets 17% faster also doesn't match what I
 measured. A multi-stage build installs dependencies twice, so the cold build is the same or slower.
 
+### Would a "parallel" multi-stage build help?
+
+The challenge page suggests, as an advanced idea, splitting the build into more stages so they
+run in parallel:
+
+```dockerfile
+FROM base AS dependencies
+RUN npm ci
+
+FROM base AS test
+COPY --from=dependencies /app/node_modules ./node_modules
+RUN npm test
+
+FROM base AS build
+COPY --from=dependencies /app/node_modules ./node_modules
+RUN npm run build
+```
+
+**For this project: no.**
+
+- **BuildKit already parallelizes my Dockerfile.** It runs independent steps at the same time.
+  In a cold build, the production install (`npm ci --omit=dev`) and the full install (`npm ci`)
+  start together, because the final stage only needs the build stage at the last
+  `COPY --from=build`. BuildKit also runs the identical first steps of both stages
+  (`FROM`, `WORKDIR`, `COPY package*.json`) only once.
+- **Rebuilds have nothing left to parallelize.** On a code change, both installs come from the
+  cache. What remains is `COPY src` → `tsc` → `COPY dist`, and each step needs the one before it.
+  More stages only add `COPY --from` steps that move `node_modules` around.
+- **The snippet doesn't work as shown:**
+  - `base` is never defined. It needs `FROM node:24-alpine AS base` with `WORKDIR` and
+    `COPY package*.json` first.
+  - The `test` stage never runs in a normal build. BuildKit skips stages the final stage doesn't
+    depend on, so tests only run with `docker build --target test`. It's easy to believe tests run
+    on every build when they silently don't.
+  - `package.json` has no `test` script, so `npm test` would fail.
+
+**When it does help:** with several slow, independent steps (tests, linting and the build at the
+same time in CI), with builds that produce several outputs (frontend and backend from one
+Dockerfile), or with `--target` to build a `test` image and a slim production image from the same
+file. A `test` stage built with `--target test` could be useful for Day 3 (GitHub Actions CI).
+
 ---
 
 ## Resources
