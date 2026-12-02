@@ -1,0 +1,18 @@
+FROM node:24
+
+# Install everything first (breaks cache on any file change)
+WORKDIR /app
+COPY . .
+
+# Install dependencies (runs every time anything changes)
+RUN npm install
+
+# Build the application
+RUN npm run build
+
+# Install production dependencies
+RUN npm prune --omit=dev
+
+EXPOSE 3000
+
+CMD ["node", "dist/index.js"]

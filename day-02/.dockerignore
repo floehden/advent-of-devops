@@ -1,0 +1,6 @@
+# only src, package.json and tsconfig.json  are needed to build the image
+*
+!src
+!package*.json
+!tsconfig.json
+
