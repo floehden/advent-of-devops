@@ -12,7 +12,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 |---|---|---|---|---|---|
 | 1 | [Build a Minimal Docker Image](https://devops-daily.com/advent-of-devops/day-1) | Docker | Beginner | [day-01](day-01/) | ✅ |
 | 2 | [Fix the Slow Docker Build](https://devops-daily.com/advent-of-devops/day-2) | Docker | Beginner | [day-02](day-02/) | ✅ |
-| 3 | [Add GitHub Actions CI](https://devops-daily.com/advent-of-devops/day-3) | CI/CD | Beginner | – | ⬜ |
+| 3 | [Add GitHub Actions CI](https://devops-daily.com/advent-of-devops/day-3) | CI/CD | Beginner | [day-03](day-03/) | 🚧 |
 | 4 | [Speed Up CI with Caching](https://devops-daily.com/advent-of-devops/day-4) | CI/CD | Intermediate | – | ⬜ |
 | 5 | [Debug a Broken Container](https://devops-daily.com/advent-of-devops/day-5) | Docker | Beginner | – | ⬜ |
 | 6 | [Write a Small Terraform Module](https://devops-daily.com/advent-of-devops/day-6) | IaC | Intermediate | – | ⬜ |

@@ -1,0 +1,48 @@
+# Check Application workflow for day-03
+# Runs test cases for the js application in folder day-03
+# Requirements:
+#   * Trigger on push and pull request events
+#   * Run tests for the application
+#   * Report test results
+#   * Fail the build if tests fail
+
+name: Check Application
+
+on:
+    push:
+        branches:
+        - main
+    pull_request:
+        branches:
+        - main
+
+jobs:
+    check-app:
+        runs-on: ubuntu-latest
+        
+        steps:
+        - uses: actions/checkout@v3
+        - name: Set up Node.js
+          uses: actions/setup-node@v3
+          with:
+            node-version: '18'
+        - name: Install dependencies
+          run: npm install
+          working-directory: ./day-03
+        
+        - name: Run tests
+          run: npm test
+          working-directory: ./day-03
+
+        - name: Generate coverage
+          run: npm test -- --coverage
+          working-directory: ./day-03
+
+        - name: Report test results
+          if: failure()
+          run: echo "Tests failed. Please check the logs for details."
+
+        - name: Deploy
+          if: github.ref == 'refs/heads/main' && success()
+          run: npm run deploy
+          working-directory: ./day-03
