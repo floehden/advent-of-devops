@@ -9,40 +9,85 @@
 name: Check Application
 
 on:
-    push:
-        branches:
-        - main
-    pull_request:
-        branches:
-        - main
+  push:
+    branches:
+      - main
+    # Only run when Day 3 or this workflow changes
+    paths:
+      - "day-03/**"
+      - ".github/workflows/check-app.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "day-03/**"
+      - ".github/workflows/check-app.yml"
+
+# The token can only read the repo, nothing else
+permissions:
+  contents: read
+
+# A new push cancels the outdated run for the same branch or PR
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-    check-app:
-        runs-on: ubuntu-latest
-        
-        steps:
-        - uses: actions/checkout@v3
-        - name: Set up Node.js
-          uses: actions/setup-node@v3
-          with:
-            node-version: '18'
-        - name: Install dependencies
-          run: npm install
-          working-directory: ./day-03
-        
-        - name: Run tests
-          run: npm test
-          working-directory: ./day-03
+  check-app:
+    name: Run Tests (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
 
-        - name: Generate coverage
-          run: npm test -- --coverage
-          working-directory: ./day-03
+    strategy:
+      # Keep testing the other versions when one fails
+      fail-fast: false
+      matrix:
+        node-version: [22, 24, 26]
 
-        - name: Report test results
-          if: failure()
-          run: echo "Tests failed. Please check the logs for details."
+    # All `run:` steps start in day-03/ (actions need their own path inputs)
+    defaults:
+      run:
+        working-directory: day-03
+        # Explicit bash adds `-o pipefail`, so `npm test | tee` fails when the tests fail
+        shell: bash
 
-        - name: Deploy
-          if: github.ref == 'refs/heads/main' && success()
-          run: npm run deploy
-          working-directory: ./day-03
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: day-03/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Runs the tests once: fails the job on a failing test, marks failures in the
+      # code view (github-actions reporter) and keeps the output for the summary
+      - name: Run tests with coverage
+        run: |
+          npm test -- --ci --coverage \
+            --reporters=default --reporters=github-actions \
+            2>&1 | tee test-output.txt
+
+      # Runs for passing and failing tests, so the summary is always there
+      - name: Report test results
+        if: always()
+        run: |
+          {
+            echo "### Tests on Node ${{ matrix.node-version }}"
+            echo '```'
+            cat test-output.txt 2>/dev/null || echo "No test output (an earlier step failed)."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-node-${{ matrix.node-version }}
+          path: day-03/coverage/
+          if-no-files-found: ignore
+          retention-days: 7
