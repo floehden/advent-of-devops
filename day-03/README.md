@@ -95,9 +95,9 @@ folder, the workflow has to live at the root and point to `day-03/`:
 ```yaml
 on:
   push:
-    paths: ["day-03/**", ".github/workflows/<your-workflow>.yml"]   # only run when Day 3 changes
+    paths: ["day-03/**", ".github/workflows/check-app.yml"]   # only run when Day 3 changes
   pull_request:
-    paths: ["day-03/**", ".github/workflows/<your-workflow>.yml"]
+    paths: ["day-03/**", ".github/workflows/check-app.yml"]
 
 defaults:
   run:
@@ -173,7 +173,7 @@ enough. Day 4 is all about caching.
 ```bash
 # Push and watch the run live
 git push origin main
-gh run list --workflow=<your-workflow>.yml
+gh run list --workflow=check-app.yml
 gh run watch                        # follow the latest run
 gh run view --log                   # full log of the latest run
 
@@ -193,18 +193,65 @@ gh pr checks --watch
 
 ## My solution
 
-<!-- TODO: add .github/workflows/<your-workflow>.yml at the repo root, then document results below -->
+The workflow lives at the repo root:
+[.github/workflows/check-app.yml](../.github/workflows/check-app.yml).
+
+- **Triggers:** `push` and `pull_request` on `main`, with a `paths:` filter, so it only runs when
+  `day-03/` or the workflow itself changes.
+- **Matrix:** one job per Node LTS version (22, 24, 26), running in parallel. `fail-fast: false`
+  keeps the other versions running when one fails.
+- **One test run per job:** `npm test -- --ci --coverage --reporters=default --reporters=github-actions`,
+  piped through `tee` so the output can go into the summary.
+- **Reporting on three levels:**
+  - Jest's built-in `github-actions` reporter turns failing tests into **annotations** on the
+    exact line, in the run and in pull request diffs,
+  - a **job summary** with the full test output, written with `if: always()` so it's there for
+    passing and failing runs,
+  - the **coverage report** as a downloadable artifact per Node version.
+- **Setup:** `npm ci` with npm caching through `actions/setup-node` (`cache-dependency-path`
+  points into `day-03/`), and `defaults.run.working-directory: day-03`.
+- **Safety:** `permissions: contents: read`, `timeout-minutes: 5`, and `concurrency` to cancel
+  outdated runs.
+
+### Results
+
+Verified on GitHub:
 
 | Check | Result |
 |---|---|
-| Runs on push | – |
-| Runs on pull request | – |
-| Failing test turns the build red | – |
-| Duration | – |
+| Runs on push | ✅ automatically on every push to `main` that touches Day 3 |
+| Runs on pull request | configured, not tested (this repo pushes straight to `main`) |
+| Tests on all versions | ✅ Node v22.23.5, v24.22.3 and v26.13.1, 2 of 2 tests each |
+| Failing test turns the build red | ✅ all 3 jobs red, annotation at `day-03/app.test.js:12` |
+| Reverting turns it green again | ✅ |
+| Duration | ✅ **15–20 s** for the whole run, 10–14 s per job (target: under 2 minutes) |
+| npm cache | ✅ saved on the first run, restored on later runs |
 
-**Learnings:**
+To test the failure case, I pushed a deliberately wrong test (`expect(add(2, 2)).toBe(5)`),
+watched the run turn red with `gh run watch`, and reverted it.
 
-- …
+### Learnings
+
+- **Workflows only run from the repo root.** In a repo with one folder per day, the workflow goes
+  to `.github/workflows/`, and `paths:` plus `working-directory` point it at `day-03/`.
+- **A pipe hides failures with the default shell.** GitHub runs `run:` steps with `bash -e`, and
+  a pipe only reports the exit code of its *last* command. `npm test | tee output.txt` exits `0`
+  even when tests fail, so the build stays green. Setting `shell: bash` explicitly adds
+  `-o pipefail`. I tested both locally: exit `0` without it, exit `1` with it.
+- **A step that always fails hides real results.** My first version had an example "Deploy" step
+  copied from the challenge page, but there's no `deploy` script. The first run's tests passed,
+  and the run still went red. A red build has to mean "something is broken," or people learn to
+  ignore it.
+- **Referencing a matrix doesn't create one.** `${{ matrix.node-version }}` without a
+  `strategy.matrix` is just empty, and `setup-node` silently uses whatever Node the runner has.
+- **Indentation in YAML is meaning.** One missing indent under `with:` made `node-version` a key of
+  the step instead of an input, and GitHub rejects the whole workflow.
+- **Prove that CI can fail.** A pipeline that has only ever been green might never turn red. The
+  deliberately failing test showed the whole chain works: exit code, red X, annotation on the
+  right line.
+- **Keep up with versions.** The challenge's examples use outdated action versions and Node 18,
+  which reached end of life in April 2025. The current majors are `actions/checkout@v7` and
+  `actions/setup-node@v7`.
 
 ---
 
