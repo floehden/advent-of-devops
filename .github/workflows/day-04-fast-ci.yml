@@ -1,0 +1,77 @@
+# Day 04: the slow workflow with dependency caching ("after").
+#
+# Two caches with different jobs:
+#   1. node_modules, keyed on OS + exact Node version + lock file hash.
+#      On an exact hit, the install step is skipped completely.
+#   2. ~/.npm (npm's download cache), only used when node_modules missed,
+#      e.g. after a dependency change. Its restore-keys fall back to an older
+#      download cache, so npm ci only downloads what's new.
+name: Fast CI
+
+on:
+  push:
+    paths:
+      - "day-04/**"
+      - ".github/workflows/day-04-fast-ci.yml"
+  pull_request:
+    paths:
+      - "day-04/**"
+      - ".github/workflows/day-04-fast-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: day-04
+    steps:
+      - uses: actions/checkout@v7
+
+      # No `cache: npm` here: it would restore ~/.npm on every run,
+      # even when node_modules is restored and nothing gets installed.
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+
+      # '24.x' can resolve to a newer patch version at any time. Packages with
+      # native code are built for one exact Node version, so it goes in the key.
+      - name: Get exact Node version
+        id: node
+        run: echo "version=$(node --version)" >> "$GITHUB_OUTPUT"
+
+      # Exact key only, no restore-keys: a partial match would restore an old
+      # node_modules, cache-hit would be false, and npm ci would delete it again.
+      - name: Cache node_modules
+        id: cache-node-modules
+        uses: actions/cache@v6
+        with:
+          path: day-04/node_modules
+          key: v1-${{ runner.os }}-node-${{ steps.node.outputs.version }}-modules-${{ hashFiles('day-04/package-lock.json') }}
+
+      # Skipped entirely on a node_modules hit (also its save step at the end).
+      - name: Cache npm downloads
+        if: steps.cache-node-modules.outputs.cache-hit != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: v1-${{ runner.os }}-npm-${{ hashFiles('day-04/package-lock.json') }}
+          restore-keys: |
+            v1-${{ runner.os }}-npm-
+
+      - name: Install dependencies
+        if: steps.cache-node-modules.outputs.cache-hit != 'true'
+        # --prefer-offline: use the download cache without asking the registry first
+        # --no-audit --no-fund: skip the extra network calls npm makes after installing
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build
+        run: npm run build

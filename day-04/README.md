@@ -171,11 +171,26 @@ not only the total.
 
 ## Baseline: the slow workflow
 
-<!-- TODO: measured on GitHub after the first pushes -->
+Measured on GitHub (`ubuntu-latest`), four runs on 2026-12-03: one from the push, three
+triggered by hand one after another. "Total" is the run from creation to completion, including
+the wait for a runner. GitHub reports step times in whole seconds.
 
-| Run | Total | Install step |
-|---|---|---|
-| – | – | – |
+| Run | Total | Job | Install (`npm install`) | Test | Build | Rest (job setup, checkout, setup-node, post steps) |
+|---|---|---|---|---|---|---|
+| push | 20 s | 15 s | 4 s | 2 s | 1 s | ~8 s |
+| manual 1 | 22 s | 18 s | 5 s | 1 s | 1 s | ~11 s |
+| manual 2 | 23 s | 17 s | 7 s | 2 s | 2 s | ~6 s |
+| manual 3 | 21 s | 17 s | 6 s | 3 s | 1 s | ~7 s |
+| **Typical** | **~21 s** | **~17 s** | **~5.5 s** | ~2 s | ~1 s | ~8 s |
+
+`npm install` reports "added 390 packages … in 4s" (the lock file lists 419, but some are
+platform-specific and skipped on Linux).
+
+**What this means for the 40% target:** the install step is only about **a third of the job**
+(~5.5 of ~17 s). Even if caching removed it completely, the job would get about 30–35% faster.
+The rest is fixed overhead per job (runner setup, checkout, Node setup) plus test and build,
+which caching dependencies doesn't touch. The challenge's "5+ minutes" assumes a much larger
+project, where installing dominates the run.
 
 ## How to verify
 
