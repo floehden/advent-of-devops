@@ -197,10 +197,10 @@ project, where installing dominates the run.
 ```bash
 # Trigger a run by hand (both workflows have workflow_dispatch)
 gh workflow run day-04-slow-ci.yml
-gh workflow run <your-workflow>.yml
+gh workflow run day-04-fast-ci.yml
 
 # List recent runs and their durations
-gh run list --workflow=<your-workflow>.yml --limit 10
+gh run list --workflow=day-04-fast-ci.yml --limit 10
 
 # Per-step timings of one run (seconds per step)
 gh run view <run-id> --json jobs --jq '.jobs[].steps[]
@@ -217,19 +217,81 @@ gh cache list
 
 ## My solution
 
-<!-- TODO: add .github/workflows/<your-workflow>.yml at the repo root, then document results below -->
+The caching workflow is at the repo root:
+[.github/workflows/day-04-fast-ci.yml](../.github/workflows/day-04-fast-ci.yml). It uses two
+caches with different jobs:
 
-| Scenario | Slow | Cached | Improvement |
+| Cache | Key | `restore-keys` | When it's used |
 |---|---|---|---|
-| Cold cache | – | – | – |
-| Warm cache, no dependency change | – | – | – |
-| Dependency change | – | – | – |
-| Cache hit rate | – | – | – |
-| Cache size | – | – | – |
+| `day-04/node_modules` | `v1-<OS>-node-<exact Node version>-modules-<lock file hash>` | none | every run. An exact hit **skips `npm ci` completely** |
+| `~/.npm` (download cache) | `v1-<OS>-npm-<lock file hash>` | `v1-<OS>-npm-` | only when `node_modules` missed, e.g. after a dependency change |
 
-**Learnings:**
+- **The exact Node version** (like `v24.22.3`, read with `node --version`) goes into the key,
+  because `24.x` can resolve to a newer release at any time, and packages with native code are
+  built for one version.
+- **No `cache: npm` in `setup-node`**: it would restore `~/.npm` on every run, even when nothing
+  gets installed.
+- **`npm ci --prefer-offline --no-audit --no-fund`** on a miss: exact versions from the lock file,
+  no extra calls to the npm registry.
 
-- …
+### Results
+
+Measured on GitHub on 2026-12-03/04: the slow and fast workflows alternated, triggered by hand
+one after another. Medians, because single runs vary a lot (see below).
+
+| Scenario | Slow | Fast | Improvement |
+|---|---|---|---|
+| Cold cache (first run) | 13 s job (same push) | 18 s job | **slower**: both caches miss, saving them takes 2 s |
+| **Warm cache: dependency step** | 5 s `npm install` (n=11) | **1 s** cache restore (n=8) | **80% faster** |
+| **Warm cache: job** | 17 s (all 11 runs), 19 s (7 runs in the same period) | **11.5 s** (n=8) | **32–39% faster** |
+| Warm cache: whole run, incl. waiting for a runner | 22–23 s | 17 s | 23–26% faster |
+| Dependency change | 18 s job | 20 s job | slower (see below) |
+| Back to the old lock file (revert) | 10 s job | 11 s job, **exact hit** | the old cache is still there |
+
+| | |
+|---|---|
+| **Cache hit rate** (`node_modules`) | **9 of 11 runs = 82%**: 100% of runs without a dependency change, the 2 misses are the cold run and the dependency change |
+| **Cache size** | `node_modules` 13.5 MB, `~/.npm` 15.6 MB per version. All caches together **~63 MB** (target: under 500 MB) |
+
+**Is the 40% target met?** Not quite: 32–39% for the job, depending on which slow runs you
+compare against, and less for the whole run. The dependency step itself got 80% faster, but it
+was only about a third of the job. The rest is overhead that every job has and that caching
+dependencies doesn't touch. Same pattern as on Day 2: the challenge assumes a larger project
+("5+ minutes"), where installing dominates.
+
+### What the measurements showed
+
+- **Runner noise is bigger than the savings.** `checkout` varied between 1 and 5 s and
+  `setup-node` between 0 and 7 s, in both workflows. Single runs ranged from 9 to 23 s. Only the
+  medians of 8+ runs per workflow gave a stable picture. With 3 runs the result would have been
+  random.
+- **The `~/.npm` fallback didn't pay off.** After the dependency change, `restore-keys` correctly
+  restored the older download cache (16 MB), but `npm ci` still took 4 s instead of 5–6 s.
+  Unpacking and linking 390 packages takes most of the install time, not downloading them. Add
+  the 2 s restore and 3 s for saving both new caches, and the run was *slower* than without any
+  cache. For this project, the `node_modules` cache alone would be simpler and just as fast. For a
+  project with slow downloads (a big dependency tree, or a slow registry or proxy), the fallback
+  would matter more.
+- **The cache is compressed well:** 88 MB of `node_modules` is stored as 13.5 MB and restored in
+  about 1 s.
+
+### Learnings
+
+- **Cache what lets you skip work, not just what saves downloads.** Caching only `~/.npm`
+  (the common `cache: npm` one-liner) still runs `npm ci` every time. Caching `node_modules` and
+  skipping `npm ci` on an exact hit removes the whole step.
+- **`cache-hit` is only `true` on an exact key match.** That's what makes skipping safe: a
+  `restore-keys` match never skips the install.
+- **The key decides correctness.** OS, exact Node version and lock file hash: anything that
+  changes the installed result has to be part of it. Too broad and you get stale packages, too
+  narrow and every run is a miss.
+- **A cache costs time too.** Restoring and saving aren't free. On a miss you pay for both, so a
+  cache that rarely hits makes CI slower.
+- **Measure many runs and compare medians.** GitHub runners vary by several seconds, more than
+  many optimizations save. Alternating the two workflows avoids comparing a fast hour with a slow
+  one.
+- **Know where the time goes before optimizing.** The per-step baseline showed early that 40% was
+  unlikely, and why.
 
 ---
 
