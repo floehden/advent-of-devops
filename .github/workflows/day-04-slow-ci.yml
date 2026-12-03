@@ -1,0 +1,40 @@
+# Day 04: the slow workflow from the challenge ("before"), unchanged except for
+# what this repo needs:
+#   * paths filter and working-directory, because the app lives in day-04/
+#   * workflow_dispatch, to rerun it manually for timing comparisons
+name: Slow CI
+
+on:
+  push:
+    paths:
+      - "day-04/**"
+      - ".github/workflows/day-04-slow-ci.yml"
+  pull_request:
+    paths:
+      - "day-04/**"
+      - ".github/workflows/day-04-slow-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: day-04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+
+      # No caching - downloads every time!
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
