@@ -1,6 +1,9 @@
 # Pinned to a minor version: node:24-alpine moves to new releases without notice
 FROM node:24.23-alpine
 
+# Small init process for PID 1 (see ENTRYPOINT below)
+RUN apk add --no-cache tini
+
 WORKDIR /app
 
 # Dependency files first: npm needs package.json to know what to install.
@@ -26,4 +29,7 @@ USER node
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --start-interval=2s --retries=3 \
   CMD wget -q -O /dev/null "http://localhost:${PORT}/health" || exit 1
 
+# PID 1 has no default SIGTERM handler, so node as PID 1 would ignore `docker stop`
+# and get killed after 10 s. tini runs as PID 1 and passes signals on to node.
+ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "server.js"]

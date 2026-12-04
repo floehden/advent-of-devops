@@ -225,6 +225,7 @@ pointed at a harmless detail, and the startup command comment was simply wrong.
 | `HEALTHCHECK` with BusyBox `wget` on `/health` | Docker reports `(healthy)` / `(unhealthy)`. `--start-interval=2s` gives a status within seconds after start |
 | `USER node` | doesn't run as root |
 | `node:24.23-alpine` instead of `node:24-alpine` | pinned to a minor version, so the base doesn't change without notice |
+| `tini` as PID 1 (`ENTRYPOINT ["/sbin/tini", "--"]`) | passes `SIGTERM` on to node, so `docker stop` takes 0.5 s instead of 10 s (added after comparing with the reference solution, see below) |
 | `CMD ["node", "server.js"]` **unchanged** | it was never broken |
 
 ### Verification
@@ -240,6 +241,7 @@ pointed at a harmless detail, and the startup command comment was simply wrong.
 | Survives a restart | ✅ answers and is `healthy` again |
 | Runs as | ✅ `node`, not root |
 | Code change keeps the install cached | ✅ `npm ci` is `CACHED` after editing `server.js` |
+| `docker stop` | ✅ 0.5 s, exit code `143` (stopped by `SIGTERM`). Before tini: 10.6 s, exit code `137` (killed) |
 
 ### Prevention
 
@@ -264,6 +266,49 @@ pointed at a harmless detail, and the startup command comment was simply wrong.
   was wrong. Only the error message pointed at the real cause.
 - **Test the failure case of a health check too.** A health check that never reports `unhealthy`
   is worse than none.
+- **Test stopping, not only starting.** My first fix passed every check in the challenge's list,
+  but each `docker stop` took 10 seconds and ended with a kill. Nothing in the checklist stopped
+  the container.
+
+### Comparison with the reference solution
+
+The challenge page's fix matches mine on the core points: package files first,
+`npm ci --omit=dev`, `EXPOSE 3000` and a `HEALTHCHECK`. One point was better in theirs, and I
+adopted it.
+
+**Signal handling (adopted).** Linux gives PID 1 no default handler for `SIGTERM`, and
+`server.js` doesn't register one. So node as PID 1 ignores `docker stop`. Docker waits its
+10-second grace period and then sends `SIGKILL`:
+
+| Setup | PID 1 | `docker stop` takes | Exit code |
+|---|---|---|---|
+| my first fix | `node` | **10.6 s** | **137** (killed) |
+| my first fix + `docker run --init` | `docker-init` | 0.5 s | 143 (stopped by `SIGTERM`) |
+| reference solution (tini) | `tini` | 0.5 s | 143 |
+| **my fix with tini** | `tini` | **0.5 s** | **143** |
+
+A small init process as PID 1 passes signals on to node, and for a process that isn't PID 1,
+`SIGTERM` stops it by default. I put tini into the image rather than relying on
+`docker run --init`, because it then works everywhere, including Kubernetes, which has no
+`--init` flag. The most thorough fix would be a `SIGTERM` handler in `server.js` that calls
+`server.close()` and lets in-flight requests finish (graceful shutdown), but that changes the app,
+which this challenge doesn't ask for.
+
+**Where mine differs:**
+
+| | Reference solution | Mine |
+|---|---|---|
+| Copying the code | `COPY . .` after `npm ci`, no `.dockerignore`: a local `node_modules` would **overwrite** the installed one, which is the "works on my machine" trap behind this challenge's root cause | only `COPY server.js ./` |
+| Runs as | root | `node` |
+| Base image | `node:24-alpine`, unpinned | `node:24.23-alpine` |
+| `PORT` | recommended as `ENV PORT=3000` in the explanation, but not set in the Dockerfile. Port 3000 is hardcoded in the health check | `ENV PORT=3000`, used by the health check |
+| Health check | defined twice with different commands: `node -e` in the Dockerfile, `wget --spider` in a compose file | once, in the Dockerfile |
+| Debugging steps | start from a container that crashes at startup | start from today's symptom: the build fails |
+
+One more detail: the reference's error table says exit code `137` means "Out of memory." It
+means `SIGKILL`, which can come from the out-of-memory killer, but also from `docker stop` after
+the grace period, exactly what my first fix did. `docker inspect` shows `OOMKilled: true` only in
+the memory case.
 
 ---
 
