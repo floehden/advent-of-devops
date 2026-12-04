@@ -4,6 +4,11 @@ My solutions for [Advent of DevOps 2026](https://devops-daily.com/advent-of-devo
 25 hands-on DevOps challenges, one per day from December 1 to 25. Each day has its own folder
 (`day-01`, `day-02`, …) with a README covering the task, the concepts behind it, and my solution.
 
+## Blog
+
+- [What the first seven days taught me](blog/2026-12-07-advent-of-devops-first-quarter.md):
+  Days 1–7 and the lessons that came up more than once
+
 ## Days
 
 Status: ✅ done · 🚧 in progress · ⬜ not started
