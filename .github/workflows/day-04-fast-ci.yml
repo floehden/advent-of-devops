@@ -10,6 +10,8 @@ name: Fast CI
 
 on:
   push:
+    # Without a branch filter, every tag push starts this workflow: paths filters are ignored for tags.
+    branches: [main]
     paths:
       - "day-04/**"
       - ".github/workflows/day-04-fast-ci.yml"

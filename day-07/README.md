@@ -362,6 +362,12 @@ Where the time goes, using `complete` (136 s) as the example: `apply` against Lo
 starting the LocalStack container 26 s, `destroy` 14 s, second `plan` 10 s, `init` with the provider
 download 8 s.
 
+**Release:** pushing the tag `terraform-aws-s3-bucket/v1.1.0` created the
+[GitHub release](https://github.com/floehden/advent-of-devops/releases/tag/terraform-aws-s3-bucket/v1.1.0)
+with the 1.1.0 section of the CHANGELOG as release notes. The tag also started the Day 4 workflows,
+which have a `paths:` filter but no `branches:` filter. GitHub ignores path filters for tag pushes,
+so they now have `branches: [main]`, like the Day 3 workflow.
+
 LocalStack stores the logging configuration and the log-delivery policy, but doesn't deliver
 access logs. Whether logs really arrive can only be checked in real AWS.
 
@@ -421,6 +427,8 @@ local CLI, the page's ACL logging and its own `BucketOwnerEnforced`.
 - **Examples are the cheapest integration tests** when an emulator can apply them, even if
   LocalStack can't prove everything (log delivery, HTTPS-only policy).
 - **pre-commit in a monorepo** needs a `files:` filter and `--config`; the hooks themselves don't care.
+- **In a monorepo, `paths:` filters are not enough.** Tag pushes ignore them, so a workflow without a
+  `branches:` filter runs on every tag.
 - **Versioning starts with the first consumer.** Adding a lifecycle configuration to every bucket is
   backwards-compatible in the interface but not in behavior, and the CHANGELOG is where to say so.
 
