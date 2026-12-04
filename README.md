@@ -15,7 +15,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | 3 | [Add GitHub Actions CI](https://devops-daily.com/advent-of-devops/day-3) | CI/CD | Beginner | [day-03](day-03/) | ✅ |
 | 4 | [Speed Up CI with Caching](https://devops-daily.com/advent-of-devops/day-4) | CI/CD | Intermediate | [day-04](day-04/) | ✅ |
 | 5 | [Debug a Broken Container](https://devops-daily.com/advent-of-devops/day-5) | Docker | Beginner | [day-05](day-05/) | ✅ |
-| 6 | [Write a Small Terraform Module](https://devops-daily.com/advent-of-devops/day-6) | IaC | Intermediate | – | ⬜ |
+| 6 | [Write a Small Terraform Module](https://devops-daily.com/advent-of-devops/day-6) | IaC | Intermediate | [day-06](day-06/) | 🚧 |
 | 7 | [Improve the Terraform Module](https://devops-daily.com/advent-of-devops/day-7) | IaC | Advanced | – | ⬜ |
 | 8 | [Deploy a Small App on Kubernetes](https://devops-daily.com/advent-of-devops/day-8) | Kubernetes | Intermediate | – | ⬜ |
 | 9 | [Fix a Failing Pod](https://devops-daily.com/advent-of-devops/day-9) | Kubernetes | Intermediate | – | ⬜ |

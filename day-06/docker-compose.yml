@@ -1,0 +1,14 @@
+# Local AWS emulation for testing the module without an AWS account.
+#
+# Pinned to 4.14.0: the last LocalStack release that runs without an account.
+# Later images require a LOCALSTACK_AUTH_TOKEN and exit with "License activation failed".
+#
+#   docker compose up -d       # start (healthy after ~10 s)
+#   docker compose down        # stop and throw away all emulated resources
+services:
+  localstack:
+    image: localstack/localstack:4.14.0
+    ports:
+      - "127.0.0.1:4566:4566"   # only reachable from this machine
+    environment:
+      - SERVICES=s3,sts,iam     # only start what the module needs
