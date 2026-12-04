@@ -358,8 +358,10 @@ matrix, which applies instead of only validating:
 ✓ Example: complete         (136s)
 ```
 
-Most of an example job's time goes to starting the LocalStack service container and downloading
-the AWS provider.
+Where the time goes, using `complete` (136 s) as the example: `apply` against LocalStack 68 s,
+starting the LocalStack container 26 s, `destroy` 14 s, second `plan` 10 s, `init` with the provider
+download 8 s. Real AWS would be slower, not faster: creating a bucket configuration resource there
+also takes a few seconds per resource.
 
 LocalStack stores the logging configuration and the log-delivery policy, but doesn't deliver
 access logs. Whether logs really arrive can only be checked in real AWS.
