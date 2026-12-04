@@ -210,7 +210,7 @@ Two more things to watch for when copying from the page:
 | Tool | Status | Install |
 |---|---|---|
 | OpenTofu | 1.13.11 | – |
-| Trivy | 0.67.2 | – |
+| Trivy | 0.77.0 (upgraded from 0.67.2, see below) | `brew install trivy` |
 | pre-commit | 4.7.0 | `brew install pre-commit` |
 | terraform-docs | 0.25.1 | `brew install terraform-docs` |
 | TFLint | 0.66.0 (AWS ruleset 0.50.0 via `tflint --init`) | `brew install --cask terraform-linters/tap/tflint` (no longer in Homebrew core) |
@@ -330,7 +330,7 @@ log delivery policy statement and an invalid source ARN.
 | Scanner | Result |
 |---|---|
 | Checkov 3.4.14 | 131 passed, 0 failed, 24 skipped (3 checks × 8 buckets in module and examples) |
-| Trivy 0.67.2 | 0 HIGH/CRITICAL; 6 × LOW "bucket has logging disabled" for example buckets without access logging |
+| Trivy 0.77.0 | 0 HIGH/CRITICAL; 6 × LOW "bucket has logging disabled" for example buckets without access logging |
 
 **Examples against LocalStack 4.14.0** (the same loop as in CI):
 
@@ -362,6 +362,11 @@ access logs. Whether logs really arrive can only be checked in real AWS.
 - **Checkov `CKV_AWS_144` / `CKV2_AWS_62`:** cross-region replication and event notifications.
   Both need resources outside the bucket and depend on the use case, so they're skipped with a
   reason rather than forced on every bucket.
+- **A pinned version can disappear.** The first CI run failed in the Trivy step before any scan:
+  I had pinned v0.67.2 (my local version), and that GitHub release no longer exists. The tag is
+  still there, but the release and its binaries return 404. Pinning protects against surprises in
+  new versions, not against old ones being deleted. CI and my machine now both use v0.77.0, with the
+  same findings.
 - **The Day 6 `BucketNotEmpty` lesson, again.** I uploaded a test object to check encryption, deleted
   it, and `destroy` failed: the version and the delete marker were still there. The retry only had the
   bucket left to delete, because the protections had already been removed in the failed run.
