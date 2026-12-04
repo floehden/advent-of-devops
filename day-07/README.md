@@ -342,6 +342,25 @@ log delivery policy statement and an invalid source ARN.
 | encrypted | 9 | no changes | ✅ |
 | complete | 16 | no changes | ✅ |
 
+**CI** ([run](https://github.com/floehden/advent-of-devops/actions/runs/47447085617)): all 9 jobs
+green, 141 s in total, because the jobs run in parallel. The page's five jobs plus the examples
+matrix, which applies instead of only validating:
+
+```text
+✓ Format, validate, test     (32s)    page: Terraform Validate (15s)
+✓ TFLint                      (9s)    page: TFLint (12s)
+✓ Security scan              (45s)    page: Security Scan (23s), Checkov + Trivy here
+✓ Documentation up to date    (6s)    page: Documentation (8s)
+✓ Example: basic            (116s)    page: Validate Examples (45s), validate only
+✓ Example: multi-environment(127s)
+✓ Example: with-lifecycle   (129s)
+✓ Example: encrypted        (130s)
+✓ Example: complete         (136s)
+```
+
+Most of an example job's time goes to starting the LocalStack service container and downloading
+the AWS provider.
+
 LocalStack stores the logging configuration and the log-delivery policy, but doesn't deliver
 access logs. Whether logs really arrive can only be checked in real AWS.
 
