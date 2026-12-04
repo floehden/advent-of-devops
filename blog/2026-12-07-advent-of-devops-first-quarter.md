@@ -1,6 +1,6 @@
 # Advent of DevOps 2026: What the First Seven Days Taught Me
 
-*December 7, 2026 · Days 1–7 of 25 · [Code and notes for every day](../README.md)*
+*December 7, 2026 · Days 1–7 of 25 · [Code and notes for every day](../README.md) · [Also on Medium](https://medium.com/@florian.loehden/f8f5f9d06e4f?sharedUserId=florian.loehden)*
 
 Advent calendars have a great property for learning: the portions are small. One challenge a day,
 an hour or two of work, and the next door opens tomorrow whether you're "done" or not.

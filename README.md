@@ -7,7 +7,7 @@ My solutions for [Advent of DevOps 2026](https://devops-daily.com/advent-of-devo
 ## Blog
 
 - [What the first seven days taught me](blog/2026-12-07-advent-of-devops-first-quarter.md):
-  Days 1–7 and the lessons that came up more than once
+  Days 1–7 and the lessons that came up more than once ([on Medium](https://medium.com/@florian.loehden/f8f5f9d06e4f?sharedUserId=florian.loehden))
 
 ## Days
 
