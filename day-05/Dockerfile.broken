@@ -1,0 +1,14 @@
+FROM node:24-alpine
+
+WORKDIR /app
+
+# Missing package.json copy!
+RUN npm install
+
+COPY . .
+
+# Wrong port exposed
+EXPOSE 8080
+
+# Incorrect startup command
+CMD ["node", "server.js"]
