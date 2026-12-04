@@ -1,0 +1,25 @@
+# terraform-docs settings, used locally, by the pre-commit hook and in CI.
+# Generates the Requirements/Providers/Resources/Inputs/Outputs tables from the code and injects
+# them into README.md between the BEGIN_TF_DOCS and END_TF_DOCS markers. Everything else in the
+# README is hand-written and left alone.
+formatter: markdown table
+
+version: ">= 0.25.0, < 1.0.0"
+
+output:
+  file: README.md
+  mode: inject
+
+sort:
+  enabled: true
+  by: required # required inputs first, then alphabetical
+
+settings:
+  anchor: false
+  default: true
+  escape: true
+  hide-empty: true
+  html: true # multi-line types and descriptions as <pre> and <br> inside the tables
+  lockfile: false # document the version constraints, not whatever the lock file pinned
+  required: true
+  type: true

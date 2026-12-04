@@ -1,0 +1,59 @@
+# Day 7: publish a GitHub release when a module version is tagged.
+#
+#   git tag terraform-aws-s3-bucket/v1.1.0 && git push origin terraform-aws-s3-bucket/v1.1.0
+#
+# The tag is what consumers pin: source = "git::https://github.com/...//day-07/terraform-aws-s3-bucket?ref=terraform-aws-s3-bucket/v1.1.0"
+# The release notes are the matching section of CHANGELOG.md; a tag without one fails.
+name: "Day 07: Release Terraform module"
+
+on:
+  push:
+    tags:
+      - "terraform-aws-s3-bucket/v*"
+
+permissions:
+  contents: write # create the release
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-07/terraform-aws-s3-bucket
+
+jobs:
+  release:
+    name: GitHub release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Extract version and release notes
+        run: |
+          version="${GITHUB_REF_NAME#terraform-aws-s3-bucket/v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} is not terraform-aws-s3-bucket/vMAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          # Everything between "## [<version>]" and the next "## [" heading.
+          awk -v v="$version" '
+            index($0, "## [" v "]") == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if [[ ! -s "$RUNNER_TEMP/notes.md" ]] || ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error file=day-07/terraform-aws-s3-bucket/CHANGELOG.md::No CHANGELOG entry for ${version}"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --verify-tag \
+            --title "terraform-aws-s3-bucket v${VERSION}" \
+            --notes-file "$RUNNER_TEMP/notes.md"

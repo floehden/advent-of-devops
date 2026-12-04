@@ -1,0 +1,62 @@
+# pre-commit hooks for the module. They run on `git commit` (after `pre-commit install`) or by hand.
+#
+# pre-commit looks for its config in the repository root. This repo has one folder per day, so
+# the config lives next to the module and is passed explicitly, from the repository root:
+#   pre-commit install    --config day-07/terraform-aws-s3-bucket/.pre-commit-config.yaml
+#   pre-commit run --all-files --config day-07/terraform-aws-s3-bucket/.pre-commit-config.yaml
+# In a repository that contains only the module, drop the `files` filter and the path prefixes.
+#
+# Needed locally: tofu, terraform-docs, tflint, trivy. Checkov is installed by pre-commit itself.
+
+# Only this module (and its workflows): the other days in this repo have their own rules.
+files: ^(day-07/terraform-aws-s3-bucket/|\.github/workflows/day-07-)
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: v1.109.6
+    hooks:
+      - id: terraform_fmt
+        args:
+          - --hook-config=--tf-path=tofu
+      - id: terraform_validate # module and every example
+        args:
+          - --hook-config=--tf-path=tofu
+          - --tf-init-args=-backend=false
+      - id: terraform_tflint
+        args:
+          - --args=--config=__GIT_WORKING_DIR__/day-07/terraform-aws-s3-bucket/.tflint.hcl
+      - id: terraform_docs # only the module's README, not the examples
+        files: ^day-07/terraform-aws-s3-bucket/[^/]+\.tf$
+        args:
+          - --args=--config=day-07/terraform-aws-s3-bucket/.terraform-docs.yml # relative to the repo root
+      - id: terraform_trivy
+        args:
+          - --args=--severity=HIGH,CRITICAL
+          - --args=--skip-dirs=**/.terraform
+
+  - repo: local
+    hooks:
+      - id: tofu-test
+        name: OpenTofu tests (mocked AWS provider)
+        entry: tofu -chdir=day-07/terraform-aws-s3-bucket test
+        language: system
+        files: ^day-07/terraform-aws-s3-bucket/.*\.(tf|tftest\.hcl)$
+        pass_filenames: false
+
+      - id: checkov
+        name: Checkov
+        entry: checkov -d day-07/terraform-aws-s3-bucket --framework terraform --download-external-modules false --compact --quiet
+        language: python
+        additional_dependencies: ["checkov==3.4.14"]
+        files: ^day-07/terraform-aws-s3-bucket/.*\.tf$
+        pass_filenames: false
+        require_serial: true

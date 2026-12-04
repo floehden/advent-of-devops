@@ -1,0 +1,14 @@
+# Terraform / OpenTofu working files
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfplan
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# A reusable module should not pin provider versions for its callers (examples keep theirs)
+terraform-aws-s3-bucket/.terraform.lock.hcl

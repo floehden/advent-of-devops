@@ -1,0 +1,153 @@
+# Day 7: validate the terraform-aws-s3-bucket module on every change.
+# The same checks run locally as pre-commit hooks (day-07/terraform-aws-s3-bucket/.pre-commit-config.yaml);
+# CI repeats them because hooks can be skipped (--no-verify) or never installed.
+name: "Day 07: Validate Terraform module"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-07/terraform-aws-s3-bucket/**"
+      - ".github/workflows/day-07-validate.yml"
+  pull_request:
+    paths:
+      - "day-07/terraform-aws-s3-bucket/**"
+      - ".github/workflows/day-07-validate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MODULE_DIR: day-07/terraform-aws-s3-bucket
+  TOFU_VERSION: "1.13.11"
+  TFLINT_VERSION: "v0.66.0"
+  TRIVY_VERSION: "v0.67.2"
+  CHECKOV_VERSION: "3.4.14"
+  TERRAFORM_DOCS_VERSION: "v0.25.1"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-07/terraform-aws-s3-bucket
+
+jobs:
+  validate:
+    name: Format, validate, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      - name: tofu fmt
+        run: tofu fmt -check -recursive -diff
+      - name: tofu init
+        run: tofu init -backend=false -input=false
+      - name: tofu validate
+        run: tofu validate
+      - name: tofu test (mocked AWS provider)
+        run: tofu test
+
+  lint:
+    name: TFLint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+      - name: tflint --init
+        run: tflint --init
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # avoids GitHub API rate limits when downloading the AWS ruleset
+      - name: tflint (module and examples)
+        run: tflint --recursive --config "$PWD/.tflint.hcl" --format compact
+
+  security:
+    name: Security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Trivy (fails on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: ${{ env.MODULE_DIR }}
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      # No soft_fail: a finding fails the job. Deliberate exceptions are skipped in the code,
+      # each with a reason (#checkov:skip=...).
+      - name: Checkov
+        run: pipx run --spec "checkov==${CHECKOV_VERSION}" checkov -d . --framework terraform --download-external-modules false --compact --quiet
+
+  docs:
+    name: Documentation up to date
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      # The terraform-docs GitHub Action (v1.4.1) still ships terraform-docs 0.20.0. Different
+      # versions format the tables differently, so install the same version as locally.
+      - name: Install terraform-docs
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/terraform-docs/terraform-docs/releases/download/${TERRAFORM_DOCS_VERSION}"
+          archive="terraform-docs-${TERRAFORM_DOCS_VERSION}-linux-amd64.tar.gz"
+          curl -fsSLO "${base}/${archive}"
+          curl -fsSL "${base}/terraform-docs-${TERRAFORM_DOCS_VERSION}.sha256sum" | grep " ${archive}\$" | sha256sum -c -
+          tar -xzf "${archive}" terraform-docs
+          echo "${{ runner.temp }}" >> "$GITHUB_PATH"
+      - name: Regenerate and compare
+        run: |
+          terraform-docs .
+          if ! git diff --exit-code README.md; then
+            echo "::error file=${MODULE_DIR}/README.md::README.md is out of date. Run 'terraform-docs .' in ${MODULE_DIR} and commit the result."
+            exit 1
+          fi
+
+  examples:
+    name: "Example: ${{ matrix.example }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [basic, multi-environment, with-lifecycle, encrypted, complete]
+    # One LocalStack per example: no bucket name collisions between examples.
+    services:
+      localstack:
+        image: localstack/localstack:4.14.0 # newer images need an auth token
+        ports:
+          - 4566:4566
+        env:
+          SERVICES: s3,sts,iam,kms
+    defaults:
+      run:
+        working-directory: day-07/terraform-aws-s3-bucket/examples/${{ matrix.example }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      - name: tofu init
+        run: tofu init -backend=false -input=false
+      - name: tofu validate
+        run: tofu validate
+      - name: Apply against LocalStack
+        run: tofu apply -auto-approve -input=false -var-file=localstack.tfvars
+      - name: Plan again, expect no changes
+        run: tofu plan -detailed-exitcode -input=false -var-file=localstack.tfvars
+      - name: Destroy
+        if: always()
+        run: tofu destroy -auto-approve -input=false -var-file=localstack.tfvars
