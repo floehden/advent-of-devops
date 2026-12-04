@@ -68,8 +68,10 @@ Invalid input fails at `plan` time: unknown environments, invalid names, a full 
 | [examples/basic](examples/basic) | one bucket with the defaults |
 | [examples/multi-environment](examples/multi-environment) | the same module for `dev`, `staging` and `prod` with `for_each` |
 
-Both examples run against real AWS by default, or against LocalStack with
-`-var-file=localstack.tfvars`.
+Both examples run against real AWS by default, against LocalStack with
+`-var-file=localstack.tfvars`, or against Moto with `-var-file=moto.tfvars`. With Moto, expect a
+tag change on the first `plan` after `apply`, and the HTTPS-only policy blocks all requests (both
+are Moto limitations, not module bugs).
 
 ## Testing
 

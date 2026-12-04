@@ -203,10 +203,11 @@ The challenge applies the module to a real AWS account. There are three options:
 | **[LocalStack](https://www.localstack.cloud/)** in Docker | a local AWS emulation: `apply` and AWS CLI checks against `localhost` | free, no AWS account. Check whether the current image needs a (free) LocalStack account token |
 | **Tests with a mocked provider** | `terraform test` checks names, tags, defaults and validations without any cloud | free, offline. Proves the module's logic, not that AWS accepts it |
 
-### My setup: OpenTofu + mocked tests + LocalStack
+### My setup: OpenTofu + mocked tests + LocalStack (+ Moto)
 
 I use **OpenTofu** with two kinds of tests: mocked tests for the module's logic, and LocalStack
-for a real `apply` without an AWS account.
+for a real `apply` without an AWS account. **Moto**, a second AWS emulator, serves as a
+cross-check (see [Cross-check with Moto](#cross-check-with-moto)).
 
 | Tool | Version | Notes |
 |---|---|---|
@@ -214,6 +215,7 @@ for a real `apply` without an AWS account.
 | Terraform | 1.17.3 | upgraded from 1.5.7, installed but not used here (see below) |
 | AWS provider | 6.75.0 | |
 | LocalStack | **4.14.0**, pinned | see below why not `latest` |
+| Moto | 5.2.6 | open-source AWS emulator, as a cross-check |
 | AWS CLI | 2.11.24 (x86 build, runs through Rosetta) | |
 | Trivy | 0.67.2 | for `trivy config` security scans |
 
@@ -228,14 +230,25 @@ exits without a `LOCALSTACK_AUTH_TOKEN` ("License activation failed!"). 4.14.0 (
 the last release that runs without one. It doesn't get updates anymore, but its S3 emulation
 covers everything this module needs.
 
-#### Start LocalStack
+#### Start the emulators
 
-[docker-compose.yml](docker-compose.yml) runs LocalStack on `127.0.0.1:4566`:
+[docker-compose.yml](docker-compose.yml) runs LocalStack on `127.0.0.1:4566`, and Moto on
+`127.0.0.1:5050` when asked for with a profile:
 
 ```bash
 cd day-06
-docker compose up -d      # healthy after a few seconds
-docker compose down       # stop and throw away all emulated resources
+docker compose up -d                  # LocalStack only, healthy after a few seconds
+docker compose --profile moto up -d   # LocalStack and Moto
+docker compose --profile moto down    # stop everything and throw away all emulated resources
+```
+
+Moto uses host port 5050, because macOS often uses 5000 for the AirPlay Receiver.
+
+Each example has a `localstack.tfvars` and a `moto.tfvars`. Both only set `emulator_endpoint`,
+which switches the provider to that emulator with dummy credentials:
+
+```bash
+tofu apply -var-file=localstack.tfvars   # or -var-file=moto.tfvars
 ```
 
 #### Point the AWS provider at LocalStack
@@ -378,7 +391,7 @@ terraform-aws-s3-bucket/
 | **`name_suffix` input** | bucket names are global, the example's name is probably taken in real AWS |
 | **Module tags override caller tags** for `Environment` and `ManagedBy` | a caller can't mislabel a prod bucket as dev |
 | **Policy built with `jsonencode`**, not the `aws_iam_policy_document` data source | the mocked tests can inspect it. A mocked data source returns a random string |
-| **No `provider` block in the module** | the caller decides region and credentials. The examples switch between real AWS and LocalStack with `-var-file=localstack.tfvars` |
+| **No `provider` block in the module** | the caller decides region and credentials. The examples switch between real AWS, LocalStack (`-var-file=localstack.tfvars`) and Moto (`-var-file=moto.tfvars`) |
 | **Multiple environments with `for_each`** over one module call | no copied code, only different inputs |
 
 ### Results
@@ -397,8 +410,9 @@ terraform-aws-s3-bucket/
 | `destroy` of a versioned bucket with objects, `force_destroy = false` | ✅ refused: `BucketNotEmpty` |
 | `destroy` with `force_destroy = true` (staging) | ✅ `18 destroyed`, including the bucket with objects |
 
-LocalStack stores the bucket policy, but its free version doesn't enforce policies. Whether HTTP
-requests are really denied can only be tested in real AWS.
+LocalStack stores the bucket policy, but its free version doesn't enforce policies. Moto does
+enforce it, but wrongly (see below). Whether only HTTPS requests are allowed can only be tested in
+real AWS.
 
 ### What the tests found
 
@@ -416,6 +430,50 @@ requests are really denied can only be tested in real AWS.
 - **Two states can't own one bucket.** Running the basic and the multi-environment example at the
   same time failed with `BucketAlreadyOwnedByYou` for `my-app-data-dev`: global names matter even
   inside one account.
+
+### Cross-check with Moto
+
+LocalStack 4.14.0 will never get updates, so I ran the same tests against
+[Moto](https://github.com/getmoto/moto) 5.2.6, an open-source, actively maintained AWS emulator:
+
+| | LocalStack 4.14.0 | Moto 5.2.6 |
+|---|---|---|
+| License / account | free, but frozen (newer versions need an account) | open source, maintained (release Nov 2026) |
+| Image size / startup | 1.2 GB / ~6–10 s | 410 MB / ~1–2 s |
+| `plan` + `apply`, 6 resources | ✅ | ✅ |
+| Settings read back with the AWS CLI | ✅ | ✅ |
+| Drift detection | ✅ | ✅ |
+| Versioning, `BucketNotEmpty`, `force_destroy` | ✅ | ✅ |
+| **Tags set when creating a bucket** | ✅ | ❌ ignored: the second `plan` after `apply` shows a tag change, the next `apply` adds them |
+| **Tags after deleting a bucket** | ✅ removed | ❌ kept: a new bucket with the same name inherits the old bucket's tags |
+| **Deleting all versions with `delete-objects`** | ✅ | ❌ `500 Internal Server Error` |
+| **HTTPS-only bucket policy** | stored, **not enforced** | enforced, but **denies HTTPS too** |
+
+Details:
+
+- **Tags travel inside `CreateBucket`.** The provider's debug log shows the request body:
+  `<CreateBucketConfiguration>…<LocationConstraint>eu-central-1</LocationConstraint><Tags><Tag>…`.
+  The current AWS provider sets tags while creating the bucket, without a separate
+  `PutBucketTagging` call. LocalStack handles that, Moto ignores it. Tags set later (on update, or
+  directly with `put-bucket-tagging`) work in Moto.
+- **The HTTPS-only policy in Moto.** I tested the policy on its own, against Moto over HTTP and over
+  HTTPS (Moto with `--ssl`):
+
+  | Request | Moto | Real AWS (expected) |
+  |---|---|---|
+  | HTTP, no policy | allowed | allowed |
+  | HTTP, HTTPS-only policy | **denied** | denied |
+  | HTTPS, HTTPS-only policy | **denied** | allowed |
+  | HTTPS, policy that denies uploads | denied | denied |
+
+  Moto evaluates bucket policies, but never treats a request as secure. With our policy, *every*
+  request to the bucket is denied, so uploading test objects needed the policy removed first.
+
+**Conclusion:** LocalStack stays the main emulator for this module. It's the more faithful one for
+S3. Moto is a useful cross-check: it found a real detail (tags inside `CreateBucket`) that
+LocalStack silently handled. But emulator bugs, like Moto's leftover tags or the `500` error, can
+look like bugs in your own code. Neither can verify the HTTPS-only policy: LocalStack ignores it,
+Moto over-enforces it. That one needs real AWS.
 
 ### Ideas for Day 7
 
@@ -438,6 +496,8 @@ requests are really denied can only be tested in real AWS.
   instead of halfway through an `apply` with an AWS error.
 - **Test the unhappy paths too:** invalid input, destroying a non-empty bucket, drift. That's where
   most of today's surprises were.
+- **Every emulator has blind spots, and they differ.** LocalStack and Moto each found things the
+  other missed. A green run on an emulator says "probably fine," not "works in AWS."
 
 ---
 

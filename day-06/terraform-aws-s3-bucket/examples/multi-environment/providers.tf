@@ -10,24 +10,24 @@ terraform {
 }
 
 locals {
-  use_localstack = var.localstack_endpoint != null
+  use_emulator = var.emulator_endpoint != null
 }
 
-# Real AWS by default. With -var-file=localstack.tfvars, everything goes to LocalStack
+# Real AWS by default. With -var-file=localstack.tfvars or moto.tfvars, everything goes to a local emulator
 # with dummy credentials, so a real AWS account is never touched.
 provider "aws" {
   region = var.region
 
-  access_key                  = local.use_localstack ? "test" : null
-  secret_key                  = local.use_localstack ? "test" : null
-  skip_credentials_validation = local.use_localstack
-  skip_requesting_account_id  = local.use_localstack
-  skip_metadata_api_check     = local.use_localstack
-  s3_use_path_style           = local.use_localstack
+  access_key                  = local.use_emulator ? "test" : null
+  secret_key                  = local.use_emulator ? "test" : null
+  skip_credentials_validation = local.use_emulator
+  skip_requesting_account_id  = local.use_emulator
+  skip_metadata_api_check     = local.use_emulator
+  s3_use_path_style           = local.use_emulator
 
   endpoints {
-    s3  = var.localstack_endpoint
-    sts = var.localstack_endpoint
-    iam = var.localstack_endpoint
+    s3  = var.emulator_endpoint
+    sts = var.emulator_endpoint
+    iam = var.emulator_endpoint
   }
 }

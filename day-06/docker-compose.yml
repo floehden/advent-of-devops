@@ -1,14 +1,22 @@
-# Local AWS emulation for testing the module without an AWS account.
+# Local AWS emulators for testing the module without an AWS account.
 #
-# Pinned to 4.14.0: the last LocalStack release that runs without an account.
-# Later images require a LOCALSTACK_AUTH_TOKEN and exit with "License activation failed".
-#
-#   docker compose up -d       # start (healthy after ~10 s)
-#   docker compose down        # stop and throw away all emulated resources
+#   docker compose up -d                  # LocalStack only (the default)
+#   docker compose --profile moto up -d   # LocalStack and Moto
+#   docker compose --profile moto down    # stop everything and throw away all emulated resources
 services:
+  # Pinned to 4.14.0: the last LocalStack release that runs without an account.
+  # Later images require a LOCALSTACK_AUTH_TOKEN and exit with "License activation failed".
   localstack:
     image: localstack/localstack:4.14.0
     ports:
       - "127.0.0.1:4566:4566"   # only reachable from this machine
     environment:
       - SERVICES=s3,sts,iam     # only start what the module needs
+
+  # Moto: open-source AWS emulator, used as a cross-check. Only starts with --profile moto.
+  # Host port 5050, because macOS often uses 5000 for the AirPlay Receiver.
+  moto:
+    image: motoserver/moto:5.2.6
+    profiles: ["moto"]
+    ports:
+      - "127.0.0.1:5050:5000"
