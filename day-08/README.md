@@ -355,7 +355,7 @@ Experiments behind the design decisions, each run against the same cluster:
   end of a `check` call silenced the FAIL message as well. The script stopped mid-run without a word,
   which is the reason checks like this need to be watched failing at least once.
 
-Two more things that surfaced along the way:
+Three more things that surfaced along the way:
 
 - **The first fresh cluster put all 3 pods on one node.** `kind create cluster` returned before the
   workers were Ready. The pods waited as Pending, and the first worker to become Ready got all of
@@ -363,6 +363,12 @@ Two more things that surfaced along the way:
   revisits a decision, so the pods stayed there until the next rollout. `kind create cluster --wait`
   doesn't help: it only waits for the control plane node. Hence
   `kubectl wait --for=condition=Ready nodes --all` in the instructions and in CI.
+- **The first CI run failed the load-balancing check: 30 of 30 requests reached the same pod.**
+  CI starts `verify.sh` the moment `rollout status` returns. At that point the EndpointSlice
+  already listed all three pods, but kube-proxy hadn't programmed the last two yet, so every request
+  went to the pod that became ready first. Locally there was always some delay in between. "Ready" and
+  "reachable through the Service" are a moment apart, so the check now retries for up to 15 s. Right
+  after a rollout it needs a second round locally too.
 - **`kubectl apply` reports the PDB as `configured` every time**, even when nothing changed. Its
   `metadata.generation` stays at 1 and `kubectl diff -k` is empty, so it's a cosmetic quirk of
   client-side apply, not drift.

@@ -53,10 +53,18 @@ check "GET /ready: $status" test "$status" = ready
 step "Load balancing"
 # Every curl opens a new connection, and kube-proxy picks a pod per connection.
 # (kubectl port-forward wouldn't show this: it always tunnels to a single pod.)
-hosts=$(for _ in $(seq 30); do curl -fsS --max-time 5 "$BASE_URL/" | jq -r .hostname; done | sort | uniq -c)
+# Ready pods are not instantly reachable: kube-proxy on each node programs new endpoints shortly
+# after the EndpointSlice changes. Right after a rollout, all requests can still go to the first
+# pod that became ready (seen in CI), so retry for up to 15 s.
+start=$SECONDS
+while :; do
+  hosts=$(for _ in $(seq 30); do curl -fsS --max-time 5 "$BASE_URL/" | jq -r .hostname; done | sort | uniq -c)
+  distinct=$(wc -l <<<"$hosts" | tr -d ' ')
+  [[ "$distinct" == "$REPLICAS" ]] || ((SECONDS - start >= 15)) && break
+  sleep 1
+done
 indent <<<"$hosts"
-distinct=$(wc -l <<<"$hosts" | tr -d ' ')
-check "30 requests reached $distinct of $REPLICAS pods" test "$distinct" = "$REPLICAS"
+check "30 requests reached $distinct of $REPLICAS pods (after $((SECONDS - start)) s)" test "$distinct" = "$REPLICAS"
 
 step "Readiness probe keeps traffic away during startup"
 # The app answers /ready with 503 for its first 5 seconds. The pod's Ready condition must turn
