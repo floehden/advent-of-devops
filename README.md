@@ -22,7 +22,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | 5 | [Debug a Broken Container](https://devops-daily.com/advent-of-devops/day-5) | Docker | Beginner | [day-05](day-05/) | ✅ |
 | 6 | [Write a Small Terraform Module](https://devops-daily.com/advent-of-devops/day-6) | IaC | Intermediate | [day-06](day-06/) | ✅ |
 | 7 | [Improve the Terraform Module](https://devops-daily.com/advent-of-devops/day-7) | IaC | Advanced | [day-07](day-07/) | ✅ |
-| 8 | [Deploy a Small App on Kubernetes](https://devops-daily.com/advent-of-devops/day-8) | Kubernetes | Intermediate | [day-08](day-08/) | 🚧 |
+| 8 | [Deploy a Small App on Kubernetes](https://devops-daily.com/advent-of-devops/day-8) | Kubernetes | Intermediate | [day-08](day-08/) | ✅ |
 | 9 | [Fix a Failing Pod](https://devops-daily.com/advent-of-devops/day-9) | Kubernetes | Intermediate | – | ⬜ |
 | 10 | [Wrap the App in a Helm Chart](https://devops-daily.com/advent-of-devops/day-10) | Kubernetes | Advanced | – | ⬜ |
 | 11 | [Basic Observability](https://devops-daily.com/advent-of-devops/day-11) | Prometheus/Grafana | Intermediate | – | ⬜ |

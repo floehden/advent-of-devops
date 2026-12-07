@@ -324,6 +324,24 @@ cluster with the same config, apply, run `verify.sh`, and print pods, events and
 From nothing to all checks passed takes about 2 minutes: about 30 s until all three nodes are
 Ready, about 7 s for the first rollout, about 85 s for `verify.sh`.
 
+**CI** ([run 47906437976](https://github.com/floehden/advent-of-devops/actions/runs/47906437976)):
+green, 2 min 51 s in total. Both jobs start in parallel; `lint` (kubeconform, Trivy, shellcheck)
+takes 10 s, `deploy` 2 min 46 s:
+
+| Step in `deploy` | Duration |
+|---|---|
+| Build image | 6 s |
+| Create kind cluster (kind-action, waits for the control plane) | 48 s |
+| Wait for all nodes | 5 s: the workers really weren't Ready yet when kind-action returned |
+| Load image into the nodes | 6 s |
+| Deploy + `rollout status` | 7 s |
+| `verify.sh` | 86 s: all checks passed, load balancing after one retry (1 s), liveness restart after 20 s, 0 of 491 requests failed during the rollout |
+
+The first run (on the initial commit) failed the load-balancing check, see "What the tools found".
+After the fix, GitHub had an Actions incident: the push didn't trigger a run at all, two manual
+runs ended in `startup_failure` ("An unexpected error has occurred"), and one hung in `queued`
+and couldn't be cancelled. The run above was the next one after that.
+
 Experiments behind the design decisions, each run against the same cluster:
 
 | Experiment | Result |
