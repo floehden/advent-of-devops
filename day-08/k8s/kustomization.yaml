@@ -1,0 +1,25 @@
+# Everything in one command, in the right order (namespace first):
+#   kubectl apply -k k8s/
+# Show the generated manifests without applying them:
+#   kubectl kustomize k8s/
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: demo-app
+
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - service.yaml
+  - pdb.yaml
+
+configMapGenerator:
+  - name: demo-app-config
+    envs:
+      - app-config.env
+
+# Added to every resource, but not to selectors (they can't change after creation).
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: advent-of-devops
+      app.kubernetes.io/managed-by: kustomize

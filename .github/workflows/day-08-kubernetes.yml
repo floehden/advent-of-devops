@@ -1,0 +1,100 @@
+# Day 8: check the Kubernetes manifests and deploy them to a throwaway kind cluster, then run the
+# same verification script as locally (day-08/verify.sh).
+name: "Day 08: Deploy to Kubernetes"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-08/**"
+      - ".github/workflows/day-08-kubernetes.yml"
+  pull_request:
+    paths:
+      - "day-08/**"
+      - ".github/workflows/day-08-kubernetes.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KIND_VERSION: "v0.33.0" # node image: pinned in day-08/kind-config.yaml
+  KUBECTL_VERSION: "v1.37.3"
+  KUBECONFORM_VERSION: "v0.8.0"
+  TRIVY_VERSION: "v0.77.0"
+  K8S_VERSION: "1.37.0"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-08
+
+jobs:
+  lint:
+    name: Manifests, Dockerfile, script
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install kubeconform
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          curl -fsSLO "${base}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL "${base}/CHECKSUMS" | grep " kubeconform-linux-amd64.tar.gz\$" | sha256sum -c -
+          tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
+          echo "${{ runner.temp }}" >> "$GITHUB_PATH"
+      # The manifests as kustomize renders them, checked against the API schemas of the cluster
+      # version. -strict also rejects unknown fields (a typo like "readinesProbe").
+      - name: kubeconform
+        run: kubectl kustomize k8s/ | kubeconform -strict -summary -kubernetes-version "${K8S_VERSION}" -
+      - name: Trivy (fails on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: day-08
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: shellcheck
+        run: shellcheck verify.sh
+
+  deploy:
+    name: Deploy to kind and verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: docker build -t demo-app:1.0.0 app/
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          kubectl_version: ${{ env.KUBECTL_VERSION }}
+          config: day-08/kind-config.yaml
+          cluster_name: advent-day08
+      # kind-action only waits for the control plane. Pods scheduled before the workers are Ready
+      # all land on the first worker that is.
+      - name: Wait for all nodes
+        run: kubectl wait --for=condition=Ready nodes --all --timeout=120s
+      # The image never goes to a registry: kind copies it into the containerd of every node.
+      - name: Load image into the cluster
+        run: kind load docker-image demo-app:1.0.0 --name advent-day08
+      - name: Deploy
+        run: |
+          kubectl apply -k k8s/
+          kubectl -n demo-app rollout status deployment/demo-app --timeout=120s
+      - name: Verify
+        run: ./verify.sh
+      - name: Debug output
+        if: failure()
+        run: |
+          kubectl -n demo-app get all,endpointslices,configmaps -o wide
+          kubectl -n demo-app describe pods
+          kubectl -n demo-app get events --sort-by=.lastTimestamp
+          kubectl -n demo-app logs -l app.kubernetes.io/name=demo-app --all-containers --prefix --tail=50

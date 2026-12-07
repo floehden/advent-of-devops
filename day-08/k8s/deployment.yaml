@@ -1,0 +1,101 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app
+  labels:
+    app.kubernetes.io/name: demo-app
+    app.kubernetes.io/component: web
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5 # old ReplicaSets kept for `kubectl rollout undo`
+  progressDeadlineSeconds: 120 # a rollout that makes no progress for 2 minutes is reported as failed
+  # The selector can't be changed after creation, so it uses only the stable name label.
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo-app
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1 # one extra pod during a rollout
+      maxUnavailable: 0 # never fewer ready pods than replicas
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: demo-app
+        app.kubernetes.io/component: web
+    spec:
+      automountServiceAccountToken: false # the app never talks to the Kubernetes API
+      # Prefer different nodes for the replicas. ScheduleAnyway: on a single-node cluster they
+      # still start.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: demo-app
+      securityContext:
+        # The kubelet refuses to start the container if the image's user is root. The image must
+        # name a numeric user (USER 1000): "USER node" can't be verified and fails.
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: demo-app
+          # A fixed tag, never :latest. IfNotPresent: the image is loaded into the kind nodes and
+          # isn't in any registry (the page's "Always" would fail with ErrImagePull here).
+          image: demo-app:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          # PORT is set here and not in the ConfigMap: it must match containerPort and the probes.
+          # In a ConfigMap it could be changed without them and the pods would never become ready.
+          env:
+            - name: PORT
+              value: "3000"
+          envFrom:
+            - configMapRef:
+                name: demo-app-config # kustomize appends the content hash
+          resources:
+            requests: # what the scheduler reserves on a node
+              cpu: 50m
+              memory: 64Mi
+            limits: # memory above the limit: the container is OOM-killed; CPU above: throttled
+              cpu: 500m
+              memory: 128Mi
+          # Readiness: should this pod get traffic? The app answers 503 for its first 5 seconds,
+          # so the Service only sends requests once it's warmed up, and a rollout waits for it.
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 2
+          # Liveness: is the process stuck and needs a restart? Checks only the process itself,
+          # never dependencies like a database, or an outage there would restart every pod.
+          # No initialDelaySeconds: /health answers as soon as the server listens, and
+          # 3 failures x 5 s give the process 15 s to get there.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          lifecycle:
+            # When a pod is deleted, the kubelet sends SIGTERM while the endpoint controller and
+            # kube-proxy are still removing the pod from the Service. Waiting 5 s first lets
+            # that finish, so no new request reaches a server that's already closing.
+            # A sleep action, not "exec sleep": it doesn't need a shell in the image.
+            preStop:
+              sleep:
+                seconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # the app writes nothing to disk
+            capabilities:
+              drop: ["ALL"]

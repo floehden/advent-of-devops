@@ -1,0 +1,14 @@
+# Voluntary disruptions (node drain, cluster upgrade) evict at most one pod at a time.
+# Doesn't affect `kubectl scale`, rollouts or crashes, only the eviction API.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: demo-app
+  labels:
+    app.kubernetes.io/name: demo-app
+    app.kubernetes.io/component: web
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo-app

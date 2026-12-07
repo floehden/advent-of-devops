@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app
+  labels:
+    app.kubernetes.io/name: demo-app
+    app.kubernetes.io/component: web
+spec:
+  # NodePort: reachable on port 30080 of every node. kind-config.yaml maps it to localhost:8080.
+  # On a cloud cluster, type LoadBalancer would create an external load balancer instead; on kind
+  # its EXTERNAL-IP stays <pending> because there's no cloud controller to create one.
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: demo-app # only ready pods with this label receive traffic
+  ports:
+    - name: http
+      port: 80 # inside the cluster: http://demo-app.demo-app.svc.cluster.local
+      targetPort: http # the container port's name, not its number
+      nodePort: 30080
+      protocol: TCP

@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-app
+  labels:
+    app.kubernetes.io/part-of: advent-of-devops
+    # Pod Security Admission: the API server rejects pods in this namespace that don't meet the
+    # "restricted" profile (non-root, no privilege escalation, all capabilities dropped,
+    # seccomp RuntimeDefault). The best practice "don't run as root" becomes a rule, not a habit.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

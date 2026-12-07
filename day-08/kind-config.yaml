@@ -1,0 +1,20 @@
+# Local cluster for Day 8: one control plane and two workers, so that the three replicas can be
+# spread over more than one node. The node image is pinned (same as CI): Kubernetes 1.37.0.
+#   kind create cluster --config kind-config.yaml
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: advent-day08
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    # The Service is a NodePort on 30080. kind nodes are containers, so the port must be
+    # mapped to the host explicitly: http://localhost:8080 -> node port 30080 -> one of the pods.
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8080
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+  - role: worker
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+  - role: worker
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
