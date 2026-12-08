@@ -408,12 +408,20 @@ That's 1/8000 of the CPU and 1/5000 of the memory the broken deployment requeste
   writes an access log line for every probe request: after 10 minutes, 115 of 135 lines came from
   `kube-probe`, and the startup message was gone from the tail. It reads the whole log now. Found by
   running the script against older pods, not in CI, where the pods are always seconds old.
-- **shellcheck in CI disagreed with shellcheck locally.** The runner's version reported SC2016 for
-  a `bash -c '…'` construct that shellcheck 0.12.0 accepts. The construct was clumsy anyway and is
-  a function now. CI prints its shellcheck version, and the scripts pass with 0.12.0 and 0.9.0.
+- **shellcheck in CI disagreed with shellcheck locally.** The runner's 0.11.0 reported SC2016 for a
+  `bash -c '…'` construct that 0.12.0 accepts. The construct was clumsy anyway and is a function now.
+  Later, 0.9.0 couldn't parse a nested `${title:-${body:0:200}}` after a heredoc (0.11.0 and 0.12.0
+  could), so it's a separate assignment. CI prints its shellcheck version; the scripts pass with
+  0.9.0, 0.11.0 and 0.12.0.
+- **Check 7 was flaky in CI.** It used the page's `kubectl run --rm -i … curl`: one run passed, the
+  next got no response body. For a command that finishes in milliseconds, `kubectl run -i` can attach
+  too late and miss the output. The check now starts the curl pod, waits until it has `Succeeded` or
+  `Failed`, and reads its logs. With the Deployment scaled to 0 it fails after 8 s with
+  `pod Failed, curl: (28) Connection timed out`, so the failure path is tested too. The curl pod
+  also meets Pod Security `restricted` now, so the namespace no longer warns about it.
 
-**CI** (run on the second commit): the broken deployment never becomes available and is `Pending`
-(`Insufficient cpu`, see the debugging log), the fixed one passes all 7 checks.
+**CI:** the broken deployment never becomes available and is `Pending` (`Insufficient cpu`, see the
+debugging log), and the fixed one passes all 7 checks.
 
 ### Prevention
 

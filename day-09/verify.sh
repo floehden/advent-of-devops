@@ -56,9 +56,42 @@ unhealthy=$(k get events --field-selector reason=Unhealthy -o jsonpath='{range .
 check "failed probes: $unhealthy" test "$unhealthy" = 0
 
 echo "7. Application responds through the Service"
-body=$(k run "verify-$RANDOM" --rm -i --restart=Never --quiet --image=curlimages/curl:8.17.0 \
-  -- curl -fsS -m 5 http://fixed-app.broken-app.svc.cluster.local 2>&1)
-check "in-cluster request: $(grep -o '<title>[^<]*</title>' <<<"$body" || echo "${body:0:120}")" grep -q "<title>Welcome to nginx!</title>" <<<"$body"
+# A short-lived curl pod. Not `kubectl run --rm -i`: for a command that finishes in milliseconds the
+# attach can miss its output (seen in CI). Run it, wait until it has finished, then read its logs.
+# The security context meets Pod Security "restricted", so the namespace doesn't warn about it.
+tester="verify-curl-$RANDOM"
+k apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $tester
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100 # curl_user in the image
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: curl
+      image: curlimages/curl:8.17.0
+      args: ["curl", "-fsS", "-m", "5", "http://fixed-app.broken-app.svc.cluster.local"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+EOF
+deadline=$((SECONDS + 90)) # includes pulling the curl image
+until phase=$(k get pod "$tester" -o jsonpath='{.status.phase}') && [[ "$phase" == Succeeded || "$phase" == Failed ]]; do
+  ((SECONDS < deadline)) || break
+  sleep 1
+done
+body=$(k logs "$tester" 2>&1 || true)
+k delete pod "$tester" --wait=false >/dev/null
+title=$(grep -o '<title>[^<]*</title>' <<<"$body" || true)
+shown=${title:-${body:0:200}}
+check "in-cluster request: pod $phase, $shown" test "$title" = "<title>Welcome to nginx!</title>"
 
 if usage=$(k top pod -l "$SELECTOR" --no-headers 2>/dev/null) && [[ -n "$usage" ]]; then
   echo "Resource usage (kubectl top):"
