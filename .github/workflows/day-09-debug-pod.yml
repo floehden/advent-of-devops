@@ -1,0 +1,101 @@
+# Day 9: reproduce the broken deployment, triage it with diagnose.sh, then deploy the fix and run
+# the page's debugging checklist (verify.sh) against a throwaway kind cluster.
+name: "Day 09: Fix a failing pod"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-09/**"
+      - ".github/workflows/day-09-debug-pod.yml"
+  pull_request:
+    paths:
+      - "day-09/**"
+      - ".github/workflows/day-09-debug-pod.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KIND_VERSION: "v0.33.0" # node image: pinned in day-09/kind-config.yaml
+  KUBECTL_VERSION: "v1.37.3"
+  KUBECONFORM_VERSION: "v0.8.0"
+  TRIVY_VERSION: "v0.77.0"
+  K8S_VERSION: "1.37.0"
+  KUBE_CONTEXT: kind-advent-day09
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-09
+
+jobs:
+  lint:
+    name: Manifests and scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install kubeconform
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          curl -fsSLO "${base}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL "${base}/CHECKSUMS" | grep " kubeconform-linux-amd64.tar.gz\$" | sha256sum -c -
+          tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
+          echo "${{ runner.temp }}" >> "$GITHUB_PATH"
+      # Both manifests are valid Kubernetes: the bugs are in the values, not the schema.
+      - name: kubeconform
+        run: kubeconform -strict -summary -kubernetes-version "${K8S_VERSION}" broken-deployment.yaml fixed-deployment.yaml
+      - name: Trivy on the fixed manifest (fails on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: day-09
+          skip-files: day-09/broken-deployment.yaml
+          trivyignores: day-09/.trivyignore
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: shellcheck
+        run: shellcheck diagnose.sh verify.sh
+
+  reproduce-and-fix:
+    name: Reproduce, diagnose, fix, verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          kubectl_version: ${{ env.KUBECTL_VERSION }}
+          config: day-09/kind-config.yaml
+          cluster_name: advent-day09
+      - name: Wait for the node
+        run: kubectl wait --for=condition=Ready nodes --all --timeout=120s
+      - name: Apply the broken deployment
+        run: |
+          kubectl apply -f broken-deployment.yaml
+          # It never becomes available; give it time to fail in its own way.
+          if kubectl -n broken-app rollout status deployment/broken-app --timeout=45s; then
+            echo "::error::the broken deployment became available"
+            exit 1
+          fi
+      - name: Diagnose
+        run: ./diagnose.sh broken-app
+      - name: Apply the fix
+        run: |
+          kubectl delete -f broken-deployment.yaml --wait=true
+          kubectl apply -f fixed-deployment.yaml
+      - name: Verify (the page's debugging checklist)
+        run: ./verify.sh
+      - name: Debug output
+        if: failure()
+        run: ./diagnose.sh broken-app

@@ -1,0 +1,7 @@
+# Accepted findings for fixed-deployment.yaml (broken-deployment.yaml is not scanned: it's broken on purpose).
+
+# KSV-0014 readOnlyRootFilesystem: the official nginx image's entrypoint edits /etc/nginx at start
+# (worker autotune, IPv6 listen). With a read-only root filesystem both fail: 10 workers instead of 1,
+# and no IPv6 listener. Doing it properly means shipping our own nginx.conf (or another image);
+# out of scope for a debugging day. Tested, see README "What the tools found".
+KSV-0014

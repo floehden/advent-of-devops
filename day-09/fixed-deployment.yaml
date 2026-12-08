@@ -1,0 +1,99 @@
+# fixed-deployment.yaml – the broken deployment with every root cause fixed.
+# Names follow the page (fixed-app), so its validation commands work unchanged.
+#   kubectl delete -f broken-deployment.yaml
+#   kubectl apply -f fixed-deployment.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: broken-app
+  labels:
+    # The official nginx image starts as root (to bind port 80), so "restricted" would reject it.
+    # Enforce "baseline" (no privileged containers, host namespaces, ...) and warn about the rest.
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+---
+# No ConfigMap: nginx reads neither DATABASE_URL nor API_KEY. The empty API_KEY was not a cause of
+# the failure (an empty value is still a value), and a real API key would belong in a Secret.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fixed-app
+  namespace: broken-app
+  labels:
+    app: fixed-app
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: fixed-app
+  template:
+    metadata:
+      labels:
+        app: fixed-app
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          # Root cause 1: nginx:wrongtag doesn't exist. A real, fixed version (not :latest).
+          image: nginx:1.30.8-alpine
+          imagePullPolicy: IfNotPresent
+          # Root cause 4: the image listens on 80 (seen with netstat in a debug container), not 3000.
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          env:
+            # nginx starts one worker per CPU of the *node* (10 here), regardless of the CPU limit.
+            # The image's entrypoint can size the workers from the container's CPU limit instead.
+            - name: NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE
+              value: "1"
+          # Root cause 3: the probe checked port 8080 and /health. nginx answers on 80, and only /
+          # exists (/health is a 404). Probes use the port's name, so they can't drift apart again.
+          readinessProbe: # missing before: the Service sent traffic to pods between restarts
+            httpGet:
+              path: /
+              port: http
+            # The entrypoint scripts run for about 0.5 s before nginx listens. Probing right away
+            # fails once per pod ("connection refused" warning) and the retry comes 5 s later.
+            # Waiting 2 s avoids the warning and makes the pod ready sooner.
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # Root cause 2: 8 CPUs / 10 Gi requested for a web server that uses a few MiB.
+          # Sized from `kubectl top pod`, see the README.
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fixed-app
+  namespace: broken-app
+  labels:
+    app: fixed-app
+spec:
+  type: ClusterIP
+  selector:
+    app: fixed-app
+  ports:
+    - name: http
+      port: 80
+      targetPort: http # root cause 4 again: was 3000
+      protocol: TCP
