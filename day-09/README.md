@@ -420,8 +420,10 @@ That's 1/8000 of the CPU and 1/5000 of the memory the broken deployment requeste
   `pod Failed, curl: (28) Connection timed out`, so the failure path is tested too. The curl pod
   also meets Pod Security `restricted` now, so the namespace no longer warns about it.
 
-**CI:** the broken deployment never becomes available and is `Pending` (`Insufficient cpu`, see the
-debugging log), and the fixed one passes all 7 checks.
+**CI** ([run 48185872467](https://github.com/floehden/advent-of-devops/actions/runs/48185872467)):
+green after three pushes; `lint` 12 s, `reproduce-and-fix` 1 min 46 s. The broken deployment never
+becomes available and is `Pending` (`Insufficient cpu`, see the debugging log), and the fixed one
+passes all 7 checks.
 
 ### Prevention
 
