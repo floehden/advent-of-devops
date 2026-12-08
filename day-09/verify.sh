@@ -16,6 +16,7 @@ fail() { printf '  \033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
 check() { local what=$1; shift; if "$@"; then pass "$what"; else fail "$what"; fi; }
 pods() { k get pods -l "$SELECTOR" -o jsonpath="$1"; }
 indent() { sed 's/^/       /'; }
+no_error_lines() { ! grep -qE '\[(error|emerg|crit)\]' <<<"$1"; }
 
 k rollout status deployment/fixed-app --timeout=120s >/dev/null
 
@@ -40,9 +41,11 @@ check "warning events: $(grep -c . <<<"$warnings" || true)" test -z "$warnings"
 
 echo "5. Logs show a normal startup"
 pod=$(pods '{.items[0].metadata.name}')
-logs=$(k logs "$pod" --tail=50)
+# The whole log, not --tail: nginx writes an access log line for every probe request (about 18 per
+# minute), so after a few minutes the startup lines are no longer among the last ones.
+logs=$(k logs "$pod")
 check "$pod: nginx started its worker process(es)" grep -q "start worker process" <<<"$logs"
-check "$pod: no [error] or [emerg] lines" bash -c '! grep -qE "\[(error|emerg|crit)\]" <<<"$1"' _ "$logs"
+check "$pod: no [error] or [emerg] lines" no_error_lines "$logs"
 
 echo "6. Probes configured and passing"
 probes=$(pods '{.items[0].spec.containers[0].readinessProbe.httpGet.port} {.items[0].spec.containers[0].livenessProbe.httpGet.port} {.items[0].spec.containers[0].ports[0].name}')

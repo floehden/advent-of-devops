@@ -62,8 +62,11 @@ jobs:
           trivyignores: day-09/.trivyignore
           severity: HIGH,CRITICAL
           exit-code: "1"
+      # The runner's shellcheck is older than a current local one and reports different notes.
       - name: shellcheck
-        run: shellcheck diagnose.sh verify.sh
+        run: |
+          shellcheck --version
+          shellcheck diagnose.sh verify.sh
 
   reproduce-and-fix:
     name: Reproduce, diagnose, fix, verify

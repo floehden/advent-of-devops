@@ -224,7 +224,21 @@ held its reservation: 16 of 10 CPUs. `kubectl describe node` showed `cpu 8950m (
 A request reserves capacity whether the container runs or not.
 
 On a node with fewer than 8 CPUs, this is the **first** problem, and the image error never shows
-up (no node, no pull). The order of the symptoms depends on the cluster.
+up (no node, no pull). CI confirms it on a GitHub runner with 4 CPUs, from `diagnose.sh`:
+
+```text
+== Pods
+NAME                          READY   STATUS    RESTARTS   AGE   IP       NODE
+broken-app-785d5ffc84-rmj7s   0/1     Pending   0          46s   <none>   <none>
+== Pod broken-app-785d5ffc84-rmj7s (not ready)
+  not scheduled: 0/1 nodes are available: 1 Insufficient cpu. preemption: 0/1 nodes are available:
+                 1 Preemption is not helpful for scheduling.
+  requests: app={"cpu":"8","memory":"10Gi"}
+== Services and their endpoints
+  broken-app: targetPort 3000, endpoints:
+```
+
+The same manifest, two clusters, two different first symptoms.
 
 Fix: requests 10m CPU / 16 Mi, limits 100m / 64 Mi, sized from measurements (see "Verification").
 
@@ -390,6 +404,17 @@ That's 1/8000 of the CPU and 1/5000 of the memory the broken deployment requeste
   their first probe again, probably because the start of the container and nginx's 0.5 s of
   entrypoint scripts together left too little margin.
 
+- **Check 5 of `verify.sh` only worked on fresh pods.** It read the last 50 log lines, but nginx
+  writes an access log line for every probe request: after 10 minutes, 115 of 135 lines came from
+  `kube-probe`, and the startup message was gone from the tail. It reads the whole log now. Found by
+  running the script against older pods, not in CI, where the pods are always seconds old.
+- **shellcheck in CI disagreed with shellcheck locally.** The runner's version reported SC2016 for
+  a `bash -c '…'` construct that shellcheck 0.12.0 accepts. The construct was clumsy anyway and is
+  a function now. CI prints its shellcheck version, and the scripts pass with 0.12.0 and 0.9.0.
+
+**CI** (run on the second commit): the broken deployment never becomes available and is `Pending`
+(`Insufficient cpu`, see the debugging log), the fixed one passes all 7 checks.
+
 ### Prevention
 
 - **Probe the port by name** (`port: http`), never by number, and point the Service's `targetPort`
@@ -442,8 +467,10 @@ which one comes first depends on the node size.
   state's reason and the `Unhealthy` / `Killing` events before reading application code.
 - **A request reserves capacity even if the container never starts.** A rollout needs room for
   old and new pods at the same time.
-- **"Too much" is relative.** 8 CPUs fit on my 10-CPU kind node, but can't fit on a GitHub runner
-  with 4. A bug that depends on cluster size passes in one environment and fails in the next.
+- **"Too much" is relative.** 8 CPUs fit on my 10-CPU kind node and stayed `Pending` on GitHub's
+  4-CPU runner. A bug that depends on cluster size passes in one environment and fails in the next.
+- **Test checks against old state, not only fresh state.** A log check that passes on a pod that's
+  seconds old can fail on one that's been running for ten minutes.
 - **`Running` and `Ready` don't mean reachable.** The Service port bug was only visible with a real
   request, which is why `verify.sh` ends with one.
 - **Ephemeral debug containers** answer questions about an image without changing the Deployment.
