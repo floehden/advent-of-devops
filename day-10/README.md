@@ -313,6 +313,12 @@ falls back to the default, and every pod is replaced because the config checksum
 `--reuse-values` (keeps the last values, but also ignores new chart defaults), or
 `--reset-then-reuse-values`.
 
+**CI** ([run 48309519284](https://github.com/floehden/advent-of-devops/actions/runs/48309519284)):
+green on the first push; `chart` 12 s, `deploy` 2 min 44 s. On the runner (Helm 4.3.3, kubeconform
+0.8.0, shellcheck 0.11.0) test-chart.sh passes all 30 checks, Trivy finds nothing HIGH or
+CRITICAL, and verify.sh deploys all three environments and passes every check, including the
+upgrade, the rollback and the lost dev values.
+
 Experiments:
 
 | Experiment | Result |
