@@ -219,7 +219,7 @@ it). Grype, hadolint and gitleaks run as containers.
 ```text
 day-13/
 ├── security-scan.sh          # the scan: 6 steps, gates, reports
-├── test.sh                   # 41 tests incl. the page's checklist and mutation tests
+├── test.sh                   # 43 tests incl. the page's checklist and mutation tests
 ├── REMEDIATION.md            # findings, fixes, open items, policy
 ├── .gitleaks.toml            # default rules + literal secrets in Kubernetes env
 ├── vulnerable/               # the page's sample (unchanged) + app and manifest in its spirit
@@ -342,7 +342,7 @@ Trivy on the image). Among the first: CVE-2024-32002 in git (CRITICAL; Debian 10
 fix before its support ended, but the `node:14` image was never rebuilt with it), CVE-2026-111497 in the Node.js 14 binary (Grype only), and
 all five high advisories of express 4.17.1 and lodash 4.17.15.
 
-`./test.sh` (41 tests, about 3 minutes):
+`./test.sh` (43 tests, about 4 minutes):
 
 ```text
 Build
@@ -357,6 +357,7 @@ Scan: fixed
   PASS tofu test: 3 passed
   PASS Checkov evaluated the Day 7 module's resources too (28 resources)
   PASS SARIF reports for code scanning
+  PASS SARIF: the 9 skipped Checkov checks aren't results (code scanning would open alerts)
 Scan: vulnerable
   PASS exit 1, gates failed
   PASS image: 24 CRITICAL vulnerabilities (the page's output says 3)
@@ -367,6 +368,7 @@ Scan: vulnerable
   PASS npm audit: 5 high (express 4.17.1 and lodash 4.17.15)
   PASS Terraform: world-open security group and public database (Trivy)
   PASS Terraform: hardcoded password found by gitleaks and Checkov, not by Trivy's secret scan
+  PASS SARIF: file paths relative to the repository root (day-13/vulnerable/...)
   PASS Kubernetes: literal secrets in env found only by the custom gitleaks rule
 The page's validation commands
   PASS 1. trivy image --exit-code 1 --severity CRITICAL: exit 0 for the fixed image
@@ -393,7 +395,7 @@ Mutation tests: break one thing, the matching gate must fail
   PASS privileged: true: Trivy and Checkov fail
   PASS a literal DB_PASSWORD in the env: only the custom gitleaks rule fails
 
-All 41 tests passed.
+All 43 tests passed.
 ```
 
 
@@ -468,6 +470,12 @@ fails the manifest that uses `secretKeyRef` and passes the one with the literal 
   `docker inspect | jq -r '.[0].Config.User'` prints an empty line with Docker Desktop and `null`
   with the Docker on GitHub's runners (the field is missing). The page's validation step 5 has the
   same problem. `// ""` handles both.
+- **Code scanning opened 9 alerts for documented exceptions.** Checkov writes skipped checks into
+  its SARIF with a `suppressions` entry and the reason, which is correct SARIF; GitHub opened an
+  alert for each one anyway. Its paths were also wrong for GitHub (`fixed/terraform/main.tf`
+  instead of `day-13/fixed/terraform/main.tf`; Trivy writes them relative to the scanned
+  directory). The script now drops suppressed results from the SARIF files and rewrites every
+  path relative to the repository root; the skips stay visible in `checkov.json` and the summary.
 - **BSD sed doesn't understand `\n` in a replacement**, which broke a mutation test on macOS; the
   edits use perl now.
 

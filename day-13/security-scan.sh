@@ -382,6 +382,38 @@ if selected secrets; then
   checkov_result secrets secrets
 fi
 
+# --- SARIF for GitHub code scanning ---------------------------------------------------------
+# Paths must be relative to the repository root, and skipped checks must not be results:
+# Checkov marks them with a SARIF "suppressions" entry, but code scanning opens an alert for
+# them anyway (9 alerts for documented exceptions on the first upload).
+repo_root=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)
+# repo_path <uri>: the file's path relative to the repository root, or the uri unchanged
+repo_path() {
+  local base f
+  # Trivy writes paths relative to what it scanned (k8s/, terraform/), Checkov to its working dir.
+  for base in "$dir" "$dir/k8s" "$dir/terraform" "$PWD" "$(dirname "$dir")" "$repo_root"; do
+    f=$base/${1#/}
+    if [ -f "$f" ]; then
+      f=$(cd "$(dirname "$f")" && pwd -P)/$(basename "$f")
+      echo "${f#"$(cd "$repo_root" && pwd -P)"/}"
+      return
+    fi
+  done
+  echo "$1"
+}
+for sarif in "$out"/*.sarif; do
+  [ -f "$sarif" ] || continue
+  map='{}'
+  if [ -n "$repo_root" ]; then
+    while IFS= read -r uri; do
+      [ -n "$uri" ] || continue
+      map=$(jq -c --arg k "$uri" --arg v "$(repo_path "$uri")" '. + {($k): $v}' <<<"$map")
+    done < <(jq -r '[.runs[].results[]?.locations[]?.physicalLocation.artifactLocation.uri // empty] | unique[]' "$sarif")
+  fi
+  jq --argjson map "$map" '.runs[] |= (.results |= map(select((.suppressions // []) | length == 0)
+    | .locations |= map(.physicalLocation.artifactLocation.uri |= ($map[.] // .))))' "$sarif" >"$sarif.tmp" && mv "$sarif.tmp" "$sarif"
+done
+
 # --- Summary --------------------------------------------------------------------------------
 if [ "$ERRORS" = 1 ]; then result="⚠️ A tool failed: the result is incomplete"; code=2
 elif [ "$FAILED" = 1 ]; then result="❌ Gates failed"; code=1

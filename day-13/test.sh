@@ -51,6 +51,8 @@ check "tofu test: 3 passed" grep -q '3 passed, 0 failed' "$reports/fixed/terrafo
 check "Checkov evaluated the Day 7 module's resources too (28 resources)" \
   grep -Eq '^\| terraform \| Checkov \| 0 failed, [0-9]+ passed, [0-9]+ skipped \(28 resources\)' "$SUMMARY"
 check "SARIF reports for code scanning" test "$(find "$reports/fixed" -name "*.sarif" | wc -l | tr -d ' ')" = 5
+check "SARIF: the 9 skipped Checkov checks aren't results (code scanning would open alerts)" \
+  test "$(jq '[.runs[].results[]] | length' "$reports/fixed/checkov.sarif")" = 0
 
 echo "Scan: vulnerable"
 scan vulnerable --dir vulnerable "$VULN_IMAGE"
@@ -71,6 +73,9 @@ check "Terraform: world-open security group and public database (Trivy)" \
   test "$(jq -r '[.Results[].Misconfigurations[]? | select(.ID == "AWS-0107" or .ID == "AWS-0180") | .ID] | sort | join(",")' "$reports/vulnerable/terraform-trivy.json")" = AWS-0107,AWS-0180
 check "Terraform: hardcoded password found by gitleaks and Checkov, not by Trivy's secret scan" \
   test "$(jq '[.[] | select(.RuleID == "hashicorp-tf-password")] | length' "$reports/vulnerable/secrets-gitleaks.json")/$(jq '[.[] | select(.check_type == "secrets") | .results.failed_checks[] | select(.file_path | endswith(".tf"))] | length' "$reports/vulnerable/checkov.json")/$(jq '[.Results[]?.Secrets[]?] | length' "$reports/vulnerable/secrets-trivy.json")" = 1/1/0
+sarif_paths() { jq -r '.runs[].results[].locations[].physicalLocation.artifactLocation.uri' "$reports"/vulnerable/{checkov,dockerfile-trivy,terraform-trivy,k8s-trivy}.sarif | sort -u; }
+check "SARIF: file paths relative to the repository root (day-13/vulnerable/...)" \
+  test "$(sarif_paths | grep -vc '^day-13/vulnerable/' || true)/$(sarif_paths | wc -l | tr -d ' ')" = 0/3
 check "Kubernetes: literal secrets in env found only by the custom gitleaks rule" \
   test "$(jq '[.[] | select(.RuleID == "k8s-env-literal-secret")] | length' "$reports/vulnerable/secrets-gitleaks.json")" = 2
 
