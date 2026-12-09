@@ -25,7 +25,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | 8 | [Deploy a Small App on Kubernetes](https://devops-daily.com/advent-of-devops/day-8) | Kubernetes | Intermediate | [day-08](day-08/) | ✅ |
 | 9 | [Fix a Failing Pod](https://devops-daily.com/advent-of-devops/day-9) | Kubernetes | Intermediate | [day-09](day-09/) | ✅ |
 | 10 | [Wrap the App in a Helm Chart](https://devops-daily.com/advent-of-devops/day-10) | Kubernetes | Advanced | [day-10](day-10/) | ✅ |
-| 11 | [Basic Observability](https://devops-daily.com/advent-of-devops/day-11) | Prometheus/Grafana | Intermediate | [day-11](day-11/) | 🚧 |
+| 11 | [Basic Observability](https://devops-daily.com/advent-of-devops/day-11) | Prometheus/Grafana | Intermediate | [day-11](day-11/) | ✅ |
 | 12 | [Log Parsing](https://devops-daily.com/advent-of-devops/day-12) | Observability | Intermediate | – | ⬜ |
 | 13 | [Security Scan](https://devops-daily.com/advent-of-devops/day-13) | Security | Intermediate | – | ⬜ |
 | 14 | [Networking Debugging](https://devops-daily.com/advent-of-devops/day-14) | Kubernetes | Advanced | – | ⬜ |

@@ -390,6 +390,12 @@ gone to Slack:
 {"receiver": "demo-app-team", "status": "resolved", "alertname": "DemoAppDown", "severity": "critical", "summary": "No demo-app pod can be scraped", "startsAt": "2026-12-09T13:50:48.703Z"}
 ```
 
+**CI** ([run 48329914642](https://github.com/floehden/advent-of-devops/actions/runs/48329914642)):
+green after two pushes; `static` 39 s, `deploy` 8 min 4 s. The first run failed in the static job
+(`permission denied` for the tool containers, see [What the tools found](#what-the-tools-found));
+its deploy job already passed. On the runner verify.sh passes all 29 checks in 303 s on a fresh
+kind cluster: the alerts fire, reach the receiver and resolve.
+
 A log line as Loki stores it, with the labels Alloy set and the level Loki detected:
 
 ```text
