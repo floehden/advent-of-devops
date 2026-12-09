@@ -14,7 +14,8 @@ def str: if . == null then "" else tostring end;
 def ms: if type == "number" then . elif type == "string" and test("^[0-9]+(\\.[0-9]+)?$") then tonumber else null end;
 
 rtrimstr("\r")
-| if trim == "" then empty else . end
+# Blank lines: no trim (jq 1.7.1+; Ubuntu 24.04 ships 1.7), the regex only for lines that start blank
+| if . == "" or ((.[0:1] == " " or .[0:1] == "\t") and test("^\\s*$")) then empty else . end
 | . as $line
 | (try fromjson catch null)
 | if type != "object" then

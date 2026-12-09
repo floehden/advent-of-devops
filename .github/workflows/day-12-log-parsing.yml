@@ -1,5 +1,5 @@
 # Day 12: the log parsing scripts on Linux and macOS, with every common awk (gawk, mawk, busybox,
-# macOS awk) and macOS's bash 3.2, plus a scale test with a million entries.
+# macOS awk), macOS's bash 3.2 and jq 1.6, plus a scale test with a million entries.
 name: "Day 12: Log parsing"
 
 on:
@@ -28,7 +28,7 @@ defaults:
 
 jobs:
   linux:
-    name: Linux (gawk, mawk, busybox awk)
+    name: Linux (gawk, mawk, busybox awk, jq 1.6)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -50,6 +50,12 @@ jobs:
       - name: test.sh (busybox awk, Alpine)
         working-directory: .
         run: docker run --rm -v "$PWD/day-12:/w" -w /w alpine:3.22 sh -c 'apk add -q bash jq >/dev/null && ./test.sh'
+      # The oldest jq still in a supported distribution: Debian 12 ships 1.6 (Ubuntu 24.04: 1.7).
+      - name: test.sh (jq 1.6 and mawk, Debian 12)
+        working-directory: .
+        run: |
+          docker run --rm -v "$PWD/day-12:/w" -w /w debian:bookworm-slim bash -c \
+            'apt-get update -qq >/dev/null && apt-get install -y -qq jq mawk >/dev/null && jq --version && ./test.sh'
       - name: Scale test, 1 million entries (mawk)
         run: AWK=mawk tests/scale.sh 1000000
       - name: Scale test, 1 million entries (gawk)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Generates a large log in both formats with the same content, for benchmarks and scale tests.
-# Deterministic (fixed seed): the same N gives the same files.
+# Deterministic (fixed seed): the same N gives the same files with the same awk. Each awk has its
+# own rand(), so gawk and mawk generate different (equally valid) files.
 #
 #   tests/gen_logs.sh 1000000 /tmp/big      # -> /tmp/big.log and /tmp/big-json.log
 #
@@ -21,7 +22,10 @@ out=${2:?output path prefix}
     ts = sprintf("%s.%03dZ", iso(t), ms)
     r = rand()
     if (r < 0.88) {
-      p = routes[int(rand() * 6) + 1]; sub(/ID/, int(rand() * 100000), p)
+      # Concatenation, not sub(/ID/, <number>, p): in mawk 1.3.4, sub() with a replacement that
+      # differs on every call gets slower with every call (1M entries: 8 minutes instead of 15 s).
+      p = routes[int(rand() * 6) + 1]; id = int(rand() * 100000)
+      if (p ~ /ID$/) p = substr(p, 1, length(p) - 2) id
       m = methods[int(rand() * 6) + 1]
       s = rand(); st = s < 0.02 ? 500 : (s < 0.05 ? 404 : (m == "POST" ? 201 : 200))
       d = int(-log(1 - rand()) * 60) + 1 # exponential, mean ~60 ms

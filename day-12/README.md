@@ -153,7 +153,7 @@ arithmetic: POSIX awk has no date functions) and compare numbers.
 |---|---|---|
 | bash | 3.2.57 (macOS), 5.x (Linux) | the scripts; nothing newer than 3.2 used |
 | awk | macOS awk 20200816, gawk 5.3.2, mawk 1.3.4, busybox | parsing plain text, the analysis; POSIX only |
-| jq | 1.8.1 (CI: the runner's) | parsing JSON lines |
+| jq | 1.6 or newer (tested: 1.6, 1.7, 1.8.1, 1.8.2) | parsing JSON lines |
 | sort | system | sorting durations for the percentiles |
 | ripgrep | 14.1.1 | benchmark only |
 | shellcheck | 0.12.0 local, CI the runner's | the scripts |
@@ -174,8 +174,8 @@ tests/scale.sh 1000000       # generate 1M entries in both formats, compare the 
 ```
 
 CI: [`.github/workflows/day-12-log-parsing.yml`](../.github/workflows/day-12-log-parsing.yml):
-Linux (default awk, mawk, gawk, busybox awk in Alpine, shellcheck, scale test) and macOS (BSD
-awk, bash 3.2, scale test).
+Linux (default awk, mawk, gawk, busybox awk in Alpine, jq 1.6 and mawk in Debian 12,
+shellcheck, scale test) and macOS (BSD awk, bash 3.2, scale test).
 
 ## My solution
 
@@ -193,7 +193,7 @@ day-12/
 ├── samples/                # the page's two files, unchanged
 ├── tests/
 │   ├── fixtures/edge.log, edge-json.log   # CRLF, offsets, broken JSON, tracebacks, ...
-│   ├── gen_logs.sh         # N entries in both formats, same content, fixed seed
+│   ├── gen_logs.sh         # N entries in both formats, same content, fixed seed (per awk)
 │   └── scale.sh            # both reports on N entries must agree with each other and with grep
 └── test.sh                 # 50 tests
 ```
@@ -270,7 +270,7 @@ The JSON report is the same from "Levels" on, except for the payment error's wor
 
 - **Two parsers, one analyzer.** The statistics are written once; a third format (nginx, syslog)
   is one more parser. The tests compare the two reports, so a parser that drifts shows up.
-- **POSIX awk, bash 3.2, jq: nothing to install.** The scripts have to run where the logs are: a
+- **POSIX awk, bash 3.2, jq 1.6: nothing to install.** The scripts have to run where the logs are: a
   server, a container, a Mac. No gawk extensions (`mktime`, `asort`) and no regex intervals (`{4}`),
   which is why the UTC conversion is arithmetic (Howard Hinnant's `days_from_civil`) and the
   percentiles use `sort -n`. Tested with all four common awks.
@@ -397,7 +397,7 @@ All 50 tests passed.
 ```
 
 The same 50 pass with macOS awk, gawk 5.3.2, mawk 1.3.4 (Ubuntu container) and busybox awk
-(Alpine container), all under bash 3.2 locally.
+(Alpine container), all under bash 3.2 locally, and with jq 1.7 (Ubuntu 24.04) and 1.6 (Debian 12).
 
 One million generated entries (65 MB text, 148 MB JSON), on a MacBook (10 cores):
 
@@ -451,6 +451,15 @@ Anomalies:
 - **Smaller wins in awk:** not assigning `$1`/`$2` (each assignment rebuilds the record), keeping
   "Z" timestamps as they are instead of re-formatting them, caching the day number per date,
   calling `sprintf` for the slowest-requests list only when the value gets in.
+- **CI: the mawk scale test took 8 minutes, the reports in it 12 seconds.** The time went into
+  the test's *generator*. Bisected in an Ubuntu container: `sub(/ID/, <number>, path)` is
+  quadratic in mawk 1.3.4 when the replacement differs on every call (20,000 calls 0.5 s, 80,000
+  calls 8.5 s; with a constant replacement 0.01 s). The scripts only use constant replacements,
+  so they're not affected; the generator now concatenates.
+- **`trim` doesn't exist in Ubuntu 24.04's jq.** CI passed (the runners have jq 1.8), a test in an
+  Ubuntu 24.04 container failed: `jq: error: trim/0 is not defined`. `trim` came with jq 1.7.1;
+  Ubuntu 24.04 LTS ships 1.7, Debian 12 ships 1.6. Replaced with string comparisons; the suite now
+  also runs in CI on Debian 12 with jq 1.6.
 - **`check ... >/dev/null` hid a PASS line again** (Days 8 and 11 had the same): the redirect
   applies to `check`. Fixed with a function.
 - **shellcheck** flagged `grep -q` in a pipeline under `pipefail` (SC2337) and a sourced file
