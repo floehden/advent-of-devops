@@ -1,0 +1,14 @@
+# gitleaks: the default rules plus one for a gap none of the scanners covers. Trivy, Checkov and
+# gitleaks' defaults all pass a Kubernetes manifest with a password as a literal env value.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "k8s-env-literal-secret"
+description = "Secret-looking environment variable with a literal value in a Kubernetes manifest (use secretKeyRef or a mounted Secret)"
+# - name: DB_PASSWORD        followed on the next line by        value: "password123"
+# A value starting with "/" is a path (API_KEY_FILE: /run/secrets/...), not a secret.
+regex = '''-\s*name:\s*["']?[A-Za-z0-9_]*(?i:password|passwd|secret|token|api_?key|private_?key)[A-Za-z0-9_]*["']?\s*\n\s*value:\s*["']?([^"'\s/][^"'\s]*)'''
+secretGroup = 1
+path = '''\.ya?ml$'''
+keywords = ["value"]

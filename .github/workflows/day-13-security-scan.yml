@@ -1,0 +1,133 @@
+# Day 13: security scans of the image, the dependencies, the Dockerfile, Terraform, Kubernetes
+# manifests and secrets. test.sh scans the fixed code (must pass) and the page's vulnerable code
+# (must fail), and runs mutation tests. Weekly as well: new CVEs appear without a code change.
+name: "Day 13: Security scan"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-13/**"
+      - "day-07/terraform-aws-s3-bucket/**" # the fixed Terraform uses the Day 7 module
+      - ".github/workflows/day-13-security-scan.yml"
+  pull_request:
+    paths:
+      - "day-13/**"
+      - "day-07/terraform-aws-s3-bucket/**"
+      - ".github/workflows/day-13-security-scan.yml"
+  schedule:
+    - cron: "17 5 * * 1" # Mondays 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-13
+
+env:
+  TRIVY_VERSION: "v0.77.0"
+  TOFU_VERSION: "1.13.11"
+  KUBECONFORM_VERSION: "v0.8.0"
+  CHECKOV_VERSION: "3.4.14"
+  # Grype, hadolint and gitleaks run as containers, pinned in security-scan.sh.
+
+jobs:
+  scan:
+    name: Scan, test, report
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      security-events: write # SARIF upload to code scanning
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          cache: true
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      - name: Install kubeconform and Checkov
+        run: |
+          base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          curl -fsSLO "${base}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL "${base}/CHECKSUMS" | grep " kubeconform-linux-amd64.tar.gz\$" | sha256sum -c -
+          tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
+          sudo mv kubeconform /usr/local/bin/
+          rm kubeconform-linux-amd64.tar.gz
+          pipx install --quiet "checkov==${CHECKOV_VERSION}"
+      - name: Versions
+        run: |
+          trivy --version | head -1; tofu version | head -1; echo "kubeconform $(kubeconform -v)"
+          checkov --version; jq --version; npm --version; shellcheck --version | sed -n 2p
+
+      - name: shellcheck and tofu fmt
+        run: |
+          shellcheck security-scan.sh test.sh
+          tofu fmt -check -recursive fixed/terraform
+
+      # Builds both images, scans the fixed code (exit 0) and the vulnerable code (exit 1), runs
+      # the page's validation commands, the fixed image, and the mutation tests.
+      - name: test.sh
+        run: REPORTS=security-reports ./test.sh
+
+      - name: Job summary
+        if: always()
+        run: |
+          for r in fixed vulnerable; do
+            [ -f "security-reports/$r/summary.md" ] || continue
+            { echo "<details$([ "$r" = fixed ] && echo ' open')><summary>Report: $r</summary>"; echo
+              sed '1s/^# Security report/## Security report: '"$r"'/' "security-reports/$r/summary.md"; echo; echo "</details>"; } >>"$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: day-13-security-reports
+          path: day-13/security-reports/
+          retention-days: 30
+          if-no-files-found: warn
+
+      # Code scanning (Security tab) gets the fixed code's results: they are the ones that run.
+      # One upload per file: several runs of the same tool (Trivy) need their own category.
+      - name: "Code scanning: image (Trivy)"
+        if: always() && github.event_name != 'pull_request' && hashFiles('day-13/security-reports/fixed/image-trivy.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: day-13/security-reports/fixed/image-trivy.sarif
+          category: day-13-image
+      - name: "Code scanning: Dockerfile (Trivy)"
+        if: always() && github.event_name != 'pull_request' && hashFiles('day-13/security-reports/fixed/dockerfile-trivy.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: day-13/security-reports/fixed/dockerfile-trivy.sarif
+          category: day-13-dockerfile
+      - name: "Code scanning: Terraform (Trivy)"
+        if: always() && github.event_name != 'pull_request' && hashFiles('day-13/security-reports/fixed/terraform-trivy.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: day-13/security-reports/fixed/terraform-trivy.sarif
+          category: day-13-terraform
+      - name: "Code scanning: Kubernetes (Trivy)"
+        if: always() && github.event_name != 'pull_request' && hashFiles('day-13/security-reports/fixed/k8s-trivy.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: day-13/security-reports/fixed/k8s-trivy.sarif
+          category: day-13-kubernetes
+      - name: "Code scanning: Checkov"
+        if: always() && github.event_name != 'pull_request' && hashFiles('day-13/security-reports/fixed/checkov.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: day-13/security-reports/fixed/checkov.sarif
+          category: day-13-checkov

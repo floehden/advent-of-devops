@@ -1,0 +1,11 @@
+# Reports of ./security-scan.sh (CI keeps them as artifacts)
+security-reports/
+
+# Terraform / OpenTofu working files
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+node_modules/

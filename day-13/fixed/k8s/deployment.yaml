@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: secure-app
+  namespace: secure-app
+  labels:
+    app.kubernetes.io/name: secure-app
+  annotations:
+    # Checkov has no severities without a Prisma Cloud API key, so CI fails on every finding;
+    # these two are decisions, not oversights. No "=" in the reasons: Checkov 3.4 splits the
+    # value on every "=" and crashes.
+    checkov.io/skip1: CKV_K8S_43=The digest is set by the deployment pipeline with kustomize edit set image after the image is pushed and scanned
+    checkov.io/skip2: CKV_K8S_15=Not needed with a pinned digest; Always would break images loaded into kind
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: secure-app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: secure-app
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        # Group of the mounted secret files, so the non-root user can read them.
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          # A fixed version; CI scans exactly this image.
+          image: secure-app:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          # Secrets as files, not as environment variables. The Secret isn't in Git: a secret
+          # manager or the pipeline creates it (kubectl create secret generic secure-app ...).
+          env:
+            - name: API_KEY_FILE
+              value: /run/secrets/app/api-key
+            - name: DB_PASSWORD_FILE
+              value: /run/secrets/app/db-password
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets/app
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+      volumes:
+        - name: secrets
+          secret:
+            secretName: secure-app
+            defaultMode: 0440

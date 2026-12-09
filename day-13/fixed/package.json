@@ -1,0 +1,14 @@
+{
+  "name": "fixed-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "express": "5.3.0"
+  }
+}

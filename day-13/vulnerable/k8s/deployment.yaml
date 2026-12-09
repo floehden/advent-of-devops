@@ -1,0 +1,38 @@
+# The page scans Kubernetes manifests but doesn't show any. This one makes the same mistakes as
+# its Dockerfile: a floating tag, secrets in plain text, root, no limits.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-app
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: my-app
+  template:
+    metadata:
+      labels:
+        app: my-app
+    spec:
+      containers:
+        - name: app
+          image: my-app:latest
+          ports:
+            - containerPort: 3000
+          env:
+            - name: API_KEY
+              value: "super-secret-key-12345"
+            - name: DB_PASSWORD
+              value: "password123"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: my-app
+spec:
+  type: LoadBalancer
+  selector:
+    app: my-app
+  ports:
+    - port: 80
+      targetPort: 3000
