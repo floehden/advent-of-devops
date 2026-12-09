@@ -478,18 +478,69 @@ timings showed the mawk generator problem, and a container test the jq 1.7 one (
 
 ### Comparison with the reference solution
 
-The page shows the scripts' output and the commands around them, not the scripts:
+The reference has `parse_logs.sh` (text), `parse_json_logs.sh` (jq), a list of grep/awk/jq
+one-liners and LogQL queries. I ran the scripts as published on the page's samples, on my
+edge-case fixtures and on the million-entry logs from `tests/gen_logs.sh`.
+
+**The scripts on the page's samples**
 
 | | Reference | Mine |
 |---|---|---|
-| Report numbers | don't match the sample (lines, levels, average) | match it, tested |
+| Text: lines / entries | "Total log lines: 12" (its own expected output says 10) | 10 entries in 12 lines |
+| Text: levels | 6 INFO, 3 ERROR, 1 WARN (expected output says 5/3/2) | 6 / 3 / 1 |
+| Text: response time | count 7, avg **1095.29 ms**, max **5000 ms**: the 5000 is `timeout after 5000ms` from an error message, the query's 2340 ms is in too | 5 requests, avg 65.4, p95 123; the query listed separately |
+| JSON: error rate | **210.00 %**: `jq 'select(...)' \| wc -l` counts the 21 lines of pretty-printed output for 3 errors | 3 errors in 10 entries |
+| JSON: average, slowest requests | avg 444.5; the SQL query is the "slowest request" | requests only, the same report as from the text log |
+| JSON: error messages | `.message` only: "Payment processing failed" without its `.error` | joined: "... failed: Invalid card number" |
+
+**Edge cases** (`tests/fixtures/`): the text script counts the INFO line with `/api/ERROR-codes` as an
+error (listed with an empty message), doesn't count FATAL or lowercase `info`, and counts the slow
+query as a response time. The JSON script stops at line 4 (`parse error: Invalid numeric literal`)
+in every jq call: levels from the first three lines, an "error rate" of 60 %, no statistics, and
+**exit code 0**, because it has no `set -e` and doesn't check jq.
+
+**A million entries**
+
+| | Reference text | Reference JSON | Mine (text / JSON) |
+|---|---|---|---|
+| Time, peak memory | 9.0 s, 103 MB | 20.7 s, **980 MB** (`jq -s`, twice) | 10.2 s / 11.2 s (macOS awk), 91–122 MB |
+| Average response time | 230.7 ms, max 5000 | 192.0 ms | 68.0 ms, p95 187 ms (requests) |
+| Error rate | – | **18.86 %** | 2.98 % (29,821 errors) |
+| Report length | **285,506 lines**: "Slow operations" prints 50,876 log lines, "Requests by endpoint" 234,607 (every `/api/users/<id>` its own endpoint) | | 46 lines; ids folded into `/api/users/:id` |
+
+The reference's text script is about as fast as mine (both are one awk pass), so speed isn't the
+difference; what it counts is.
+
+**The one-liners**, run on the samples:
+
+| One-liner | What it does |
+|---|---|
+| `grep -o "duration": [0-9]*" app.log` | doesn't run: the quotes don't pair up, the shell waits for the closing `"` |
+| `awk '{print $3}' \| sort \| uniq -c` ("count by log level") | wrong column: `GET 4`, `Slow 1`, `Server 1`, ... (the level is `$2`) |
+| `awk -F'- \|ms' '$NF > 100'` ("requests slower than 100 ms") | prints 3 lines, none of them slow, and misses the 123 ms request: after `ms` the last field is empty; lines without a separator compare the whole line *as a string* with "100" |
+| `grep -oE "- [0-9]{3} -"` (status codes) | `invalid option -- ' '` in GNU, BSD grep and ugrep: a pattern starting with `-` needs `-e` or `--` |
+| P95: `grep duration \| grep -oE "[0-9]+" \| ... a[int(NR*0.95)]` | **2025**: it takes every number on the line, the year in the timestamp too (48 numbers from 2 lines). The index is also off by one, and 0 for fewer than 2 values |
+| `awk -F'[- ]' '/duration/ {...}'` | has no file argument: waits for stdin; with empty input "division by zero" |
+| average with `grep "GET\|POST" \| awk -F'- '` | correct: 65.4 ms |
+| requests per minute: `awk '{print $1}' \| cut -d: -f1,2` | counts the stack trace lines as a minute called `at` |
+| `grep -A3 -B3 ERROR` | context lines from unrelated entries instead of the stack trace |
+
+**What the reference does well:** it's short and readable, the text script is one awk pass, and
+`grep -oE "(GET|POST|PUT|DELETE) /[^ ]+"` and the endpoint counts are useful starting points. The
+LogQL section covers what this would look like in Loki (as on Day 11), though with the same
+weaknesses: `|= "ERROR"` is a text match, and `unwrap duration` averages queries and requests
+together.
+
+| | Reference | Mine |
+|---|---|---|
+| Report numbers | wrong on its own sample (lines, levels, average, error rate) | match the sample, tested |
 | Lines vs entries | lines | entries; continuation lines attached |
-| Average | over everything with a duration | requests only, plus p50/p95/p99 and per route; queries separately |
-| Error extraction | top messages; stack traces via an awk range that prints none | patterns with first/last stack line |
+| Average | everything with a number in "ms", error messages included | requests only, plus p50/p95/p99 and per route; queries separately |
+| Errors | text match on "ERROR"; top messages without details; no stack traces | level field; patterns with first/last stack line |
 | Time range | `sed` text range | instants, any offset, inclusive, also for JSON |
-| JSON | `jq -s`, `jq .`: whole file in memory, abort on a bad line | line by line, bad lines counted |
+| JSON | `jq -s`, `jq .`: whole file in memory, aborts at a bad line, exit 0 | line by line, bad lines counted |
 | Real time | `while read` + `echo \| grep` per line; `grep` without `--line-buffered` | `grep --line-buffered`, `jq --unbuffered`, `tail -F` (follows rotation) |
-| Tested on | the sample | the samples, edge cases, 4 awks, 2 OSes, 1M entries |
+| Tested on | – | the samples, edge cases, 4 awks, 2 OSes, 1M entries |
 
 ### Learnings
 
