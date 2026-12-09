@@ -419,6 +419,13 @@ Anomalies:
   error bursts (>= 3/minute):    167 (worst: 2025-12-12T10:44Z, 214 errors in 6000 entries)
 ```
 
+**CI** ([run 48359451969](https://github.com/floehden/advent-of-devops/actions/runs/48359451969)):
+green on both jobs. Linux: test.sh with gawk, mawk, busybox awk (Alpine) and jq 1.6 (Debian 12),
+scale test with 1 million entries (mawk: text report 7 s, JSON 17 s; gawk: 15 s, 21 s). macOS:
+test.sh with BSD awk and bash 3.2, scale test (19 s, 21 s). The first run was green too, but its
+timings showed the mawk generator problem, and a container test the jq 1.7 one (see
+[What the tools found](#what-the-tools-found)).
+
 ### Experiments
 
 | Experiment | Result |
