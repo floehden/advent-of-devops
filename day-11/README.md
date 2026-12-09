@@ -432,6 +432,10 @@ A log line as Loki stores it, with the labels Alloy set and the level Loki detec
   itself until bash crashed (`Segmentation fault: 11`). `type -P` only finds binaries on the PATH.
 - **A bare `wait` hung verify.sh**: it waits for every background job, including the Grafana
   port-forward. Now it waits for the PIDs of the slow requests only.
+- **First CI run: `promtool: error: stat rules.yaml: permission denied`.** The tool images run as
+  `nobody`, and the work directory from `mktemp -d` is `0700` for the runner's user. Locally it
+  passed because Docker Desktop on macOS doesn't enforce file owners on mounted directories. The
+  containers now run as the calling user (`--user "$(id -u):$(id -g)"`).
 - **Mutation tests for the static checks**: `up == 0` instead of `absent()`, probes in the error
   ratio's denominator, a typo in the Alloy config, a broken dashboard query, a wrong namespace in
   the Alertmanager route, a typo in the ServiceMonitor. All six fail the tests.

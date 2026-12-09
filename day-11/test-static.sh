@@ -31,7 +31,9 @@ tool() {
   local name=$1 image=$2; shift 2
   # type -P: a binary on the PATH, not the wrapper function of the same name below
   if type -P "$name" >/dev/null; then (cd "$WORK" && "$name" "$@"); else
-    docker run --rm -v "$WORK:/w" -w /w --entrypoint "$name" "$image" "$@"
+    # As the calling user: the images run as "nobody", who can't read the 0700 directory from
+    # mktemp on Linux (Docker Desktop on macOS doesn't enforce the owner, so it works there).
+    docker run --rm --user "$(id -u):$(id -g)" -v "$WORK:/w" -w /w --entrypoint "$name" "$image" "$@"
   fi
 }
 promtool() { tool promtool "$PROMETHEUS_IMAGE" "$@"; }
