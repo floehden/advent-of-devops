@@ -1,6 +1,6 @@
 # Advent of DevOps 2026: From Kubernetes to Observability, Days 8–12
 
-*December 12, 2026 · Days 8–12 of 25 · [Code and notes for every day](../README.md) · [Part 1: the first seven days](2026-12-07-advent-of-devops-first-quarter.md)*
+*December 12, 2026 · Days 8–12 of 25 · [Code and notes for every day](../README.md) · [Part 1: the first seven days](2026-12-07-advent-of-devops-first-quarter.md) · [Also on Medium](https://medium.com/@florian.loehden/9365cb2ab704)*
 
 Twelve days into [Advent of DevOps](https://devops-daily.com/advent-of-devops) by DevOps Daily, I
 have touched more tools than in some whole courses:
