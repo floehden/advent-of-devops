@@ -1,0 +1,75 @@
+# Day 12: the log parsing scripts on Linux and macOS, with every common awk (gawk, mawk, busybox,
+# macOS awk) and macOS's bash 3.2, plus a scale test with a million entries.
+name: "Day 12: Log parsing"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-12/**"
+      - ".github/workflows/day-12-log-parsing.yml"
+  pull_request:
+    paths:
+      - "day-12/**"
+      - ".github/workflows/day-12-log-parsing.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-12
+
+jobs:
+  linux:
+    name: Linux (gawk, mawk, busybox awk)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install mawk and gawk
+        run: sudo apt-get install -y -qq mawk gawk >/dev/null
+      - name: Versions
+        run: |
+          bash --version | head -1; jq --version; shellcheck --version | sed -n 2p
+          echo "awk is $(readlink -f "$(command -v awk)")"
+      - name: shellcheck
+        run: shellcheck -x parse_logs.sh parse_json_logs.sh lib/common.sh test.sh tests/gen_logs.sh tests/scale.sh
+      - name: test.sh (default awk)
+        run: ./test.sh
+      - name: test.sh (mawk)
+        run: AWK=mawk ./test.sh
+      - name: test.sh (gawk)
+        run: AWK=gawk ./test.sh
+      - name: test.sh (busybox awk, Alpine)
+        working-directory: .
+        run: docker run --rm -v "$PWD/day-12:/w" -w /w alpine:3.22 sh -c 'apk add -q bash jq >/dev/null && ./test.sh'
+      - name: Scale test, 1 million entries (mawk)
+        run: AWK=mawk tests/scale.sh 1000000
+      - name: Scale test, 1 million entries (gawk)
+        run: AWK=gawk tests/scale.sh 1000000
+
+  macos:
+    name: macOS (BSD awk, bash 3.2)
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Versions
+        run: |
+          /bin/bash --version | head -1; bash --version | head -1; jq --version
+          awk --version | head -1
+      - name: test.sh (macOS awk, bash from PATH)
+        run: ./test.sh
+      # The scripts start with "#!/usr/bin/env bash": /bin first in PATH makes every one of them
+      # (not only test.sh) run with macOS's bash 3.2.
+      - name: test.sh (macOS awk, bash 3.2)
+        run: PATH="/bin:$PATH" bash -c 'bash --version | head -1 && ./test.sh'
+      - name: Scale test, 1 million entries
+        run: tests/scale.sh 1000000

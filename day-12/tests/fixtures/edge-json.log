@@ -1,0 +1,10 @@
+{"time":"2025-12-12T10:00:01Z","severity":"WARNING","msg":"Cache miss rate high"}
+{"timestamp":"2025-12-12T10:00:02Z","level":"error","message":"Payment failed","error":"card 4111\tdeclined"}
+{"timestamp":"2025-12-12T10:00:03Z","level":"info","method":"GET","path":"/api/items/7","status":500,"duration":"1200"}
+not json at all
+{"timestamp":"2025-12-12T10:00:04Z","level":"info","message":"truncated
+{"timestamp":"not-a-date","level":"info","message":"no usable time"}
+[1,2,3]
+
+{"timestamp":"2025-12-12T10:00:05+02:00","level":"ERROR","message":"Payment failed","error":"card 5500 declined"}
+{"timestamp":"2025-12-12T10:00:06.5Z","level":"info","method":"POST","path":"/api/items","status":201,"duration_ms":40}

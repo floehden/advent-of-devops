@@ -1,0 +1,12 @@
+2025-12-12T10:00:01Z INFO  Server started on port 3000
+2025-12-12T10:00:15Z INFO  GET /api/users - 200 - 45ms
+2025-12-12T10:00:16Z INFO  GET /api/products - 200 - 123ms
+2025-12-12T10:00:17Z ERROR Database connection failed: timeout after 5000ms
+2025-12-12T10:00:18Z WARN  Slow query detected: SELECT * FROM users - 2340ms
+2025-12-12T10:00:20Z INFO  POST /api/orders - 201 - 89ms
+2025-12-12T10:00:21Z ERROR Failed to process payment: Invalid card number
+2025-12-12T10:00:22Z INFO  GET /health - 200 - 3ms
+2025-12-12T10:00:25Z ERROR Uncaught exception: TypeError: Cannot read property 'id' of undefined
+    at processOrder (/app/orders.js:45:20)
+    at Layer.handle (/app/node_modules/express/lib/router/layer.js:95:5)
+2025-12-12T10:00:30Z INFO  GET /api/users/123 - 200 - 67ms

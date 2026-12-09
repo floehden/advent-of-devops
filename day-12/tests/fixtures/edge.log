@@ -1,0 +1,13 @@
+log rotated, previous file: app.log.1
+2025-12-12T10:00:01Z INFO  Server started on port 3000
+2025-12-12T11:00:02+01:00 WARNING Disk 91% full on /var/lib/data
+2025-12-12T10:00:03.250Z info  GET /api/users/42?page=2 - 503 - 1500ms
+
+2025-12-12T10:00:04Z ERROR Retrying user 17 after timeout
+2025-12-12T10:00:05Z ERROR Retrying user 99 after timeout
+2025-12-12T10:00:00Z INFO  GET /api/ERROR-codes - 200 - 5ms
+2025-12-12T10:00:06Z FATAL Out of memory
+Traceback (most recent call last):
+  File "worker.py", line 12, in <module>
+MemoryError
+2025-12-12T10:01:07Z WARN  Slow query detected: SELECT * FROM orders WHERE id = 5 - 1200ms
