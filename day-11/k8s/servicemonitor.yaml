@@ -1,0 +1,17 @@
+# Tells the Prometheus Operator to scrape every pod behind Services with this label, on the port
+# named "http". The scrape job is named after the Service: job="demo-app".
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: demo-app
+  namespace: demo-app
+  labels:
+    app.kubernetes.io/name: demo-app
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo-app
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

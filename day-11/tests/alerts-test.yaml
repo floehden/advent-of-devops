@@ -1,0 +1,127 @@
+# Unit tests for the alerts in k8s/prometheusrule.yaml, run with promtool (test-static.sh):
+#   yq .spec k8s/prometheusrule.yaml > /tmp/rules.yaml && promtool test rules tests/alerts-test.yaml
+# Each test feeds synthetic series (one sample per interval) and checks which alerts are firing
+# at a given time. Pending alerts don't count as firing.
+rule_files:
+  - rules.yaml # written by test-static.sh from the PrometheusRule's spec
+evaluation_interval: 15s
+
+tests:
+  # Both pods up: nothing fires. One pod down: still nothing (the other one serves).
+  - interval: 15s
+    input_series:
+      - series: 'up{job="demo-app", namespace="demo-app", pod="a"}'
+        values: '1x20'
+      - series: 'up{job="demo-app", namespace="demo-app", pod="b"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DemoAppDown
+        exp_alerts: []
+
+  # All targets down: pending for the first minute, firing after.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="demo-app", namespace="demo-app", pod="a"}'
+        values: '1 1 1 1 0x20'
+    alert_rule_test:
+      - eval_time: 1m30s
+        alertname: DemoAppDown
+        exp_alerts: []
+      - eval_time: 2m30s
+        alertname: DemoAppDown
+        exp_alerts:
+          - exp_labels: { severity: critical, namespace: demo-app }
+            exp_annotations:
+              summary: No demo-app pod can be scraped
+              description: >-
+                Prometheus has had no healthy demo-app target for more than 1 minute: no pod is
+                running, or none answers on /metrics.
+              runbook_url: https://github.com/floehden/advent-of-devops/blob/main/day-11/README.md#demoappdown
+
+  # No targets at all (Deployment scaled to 0, or the ServiceMonitor doesn't match): `up` has no
+  # series. `up == 0` would never fire here.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="other", namespace="other"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: DemoAppDown
+        exp_alerts:
+          - exp_labels: { severity: critical, namespace: demo-app }
+            exp_annotations:
+              summary: No demo-app pod can be scraped
+              description: >-
+                Prometheus has had no healthy demo-app target for more than 1 minute: no pod is
+                running, or none answers on /metrics.
+              runbook_url: https://github.com/floehden/advent-of-devops/blob/main/day-11/README.md#demoappdown
+
+  # 10 % of user requests fail (1 of 10 per second). Probes and scrapes (/health, /metrics) are
+  # many more and always succeed: counted, they'd bring the ratio down to 2 % and hide the problem.
+  - interval: 15s
+    input_series:
+      - series: 'http_requests_total{job="demo-app", route="/api/data", status_code="200"}'
+        values: '0+135x20' # 9 per second
+      - series: 'http_requests_total{job="demo-app", route="/api/error", status_code="500"}'
+        values: '0+15x20' # 1 per second
+      - series: 'http_requests_total{job="demo-app", route="/health", status_code="200"}'
+        values: '0+600x20' # 40 per second
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: DemoAppHighErrorRate
+        exp_alerts: [] # pending
+      - eval_time: 3m
+        alertname: DemoAppHighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: demo-app }
+            exp_annotations:
+              summary: More than 5 % of demo-app requests fail
+              description: 10% of requests returned a 5xx status over the last 5 minutes.
+              runbook_url: https://github.com/floehden/advent-of-devops/blob/main/day-11/README.md#demoapphigherrorrate
+
+  # 2 % errors: below the threshold.
+  - interval: 15s
+    input_series:
+      - series: 'http_requests_total{job="demo-app", route="/api/data", status_code="200"}'
+        values: '0+147x20'
+      - series: 'http_requests_total{job="demo-app", route="/api/error", status_code="500"}'
+        values: '0+3x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: DemoAppHighErrorRate
+        exp_alerts: []
+
+  # Latency: every request between 1 and 2.5 s (all fall into le="2.5"): p95 is above 1 s.
+  - interval: 15s
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="demo-app", route="/api/slow", le="1"}'
+        values: '0x20'
+      - series: 'http_request_duration_seconds_bucket{job="demo-app", route="/api/slow", le="2.5"}'
+        values: '0+15x20'
+      - series: 'http_request_duration_seconds_bucket{job="demo-app", route="/api/slow", le="+Inf"}'
+        values: '0+15x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: DemoAppHighLatency
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: demo-app }
+            exp_annotations:
+              summary: demo-app p95 latency above 1 s
+              description: 95 % of requests took up to 2.425s over the last 5 minutes (threshold 1 s).
+              runbook_url: https://github.com/floehden/advent-of-devops/blob/main/day-11/README.md#demoapphighlatency
+
+  # Fast requests (all <= 100 ms): no alert. No traffic at all: histogram_quantile() returns no
+  # result (NaN is dropped by "> 1"), so no alert either.
+  - interval: 15s
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="demo-app", route="/api/data", le="0.1"}'
+        values: '0+15x20'
+      - series: 'http_request_duration_seconds_bucket{job="demo-app", route="/api/data", le="1"}'
+        values: '0+15x20'
+      - series: 'http_request_duration_seconds_bucket{job="demo-app", route="/api/data", le="+Inf"}'
+        values: '0+15x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: DemoAppHighLatency
+        exp_alerts: []

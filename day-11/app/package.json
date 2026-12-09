@@ -1,0 +1,13 @@
+{
+  "name": "observable-app",
+  "version": "1.0.0",
+  "private": true,
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "dependencies": {
+    "express": "^4.18.0",
+    "prom-client": "^15.0.0"
+  }
+}

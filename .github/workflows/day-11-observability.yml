@@ -1,0 +1,99 @@
+# Day 11: static tests (schemas, alert unit tests, Alertmanager routing, Alloy config, dashboard),
+# then the whole stack (Prometheus, Alertmanager, Grafana, Loki, Alloy) and the app on a throwaway
+# kind cluster, with verify.sh making the alerts fire.
+name: "Day 11: Observability"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-11/**"
+      - ".github/workflows/day-11-observability.yml"
+  pull_request:
+    paths:
+      - "day-11/**"
+      - ".github/workflows/day-11-observability.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HELM_VERSION: "v4.3.3"
+  KIND_VERSION: "v0.33.0" # node image: pinned in day-11/kind-config.yaml
+  KUBECTL_VERSION: "v1.37.3"
+  KUBECONFORM_VERSION: "v0.8.0"
+  TRIVY_VERSION: "v0.77.0"
+  # promtool, amtool and alloy run from pinned images (see test-static.sh)
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-11
+
+jobs:
+  static:
+    name: Static tests (no cluster)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Install kubeconform
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          curl -fsSLO "${base}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL "${base}/CHECKSUMS" | grep " kubeconform-linux-amd64.tar.gz\$" | sha256sum -c -
+          tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
+          echo "${{ runner.temp }}" >> "$GITHUB_PATH"
+      - name: Versions
+        run: helm version --short && yq --version && kubeconform -v && kubectl version --client | head -1 && shellcheck --version | sed -n 2p
+      - name: test-static.sh
+        run: ./test-static.sh
+      - name: Trivy on the manifests and the Dockerfile (fails on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: day-11
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: shellcheck
+        run: shellcheck deploy.sh verify.sh test-static.sh
+
+  deploy:
+    name: Deploy the stack to kind, verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          kubectl_version: ${{ env.KUBECTL_VERSION }}
+          config: day-11/kind-config.yaml
+          cluster_name: advent-day11
+      - name: Wait for the node
+        run: kubectl wait --for=condition=Ready nodes --all --timeout=120s
+      - name: deploy.sh
+        run: ./deploy.sh
+      - name: verify.sh
+        run: ./verify.sh
+      - name: Debug output
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide
+          kubectl get events -A --sort-by=.lastTimestamp | tail -30
+          kubectl -n monitoring logs deploy/alert-receiver --tail=50 || true
+          kubectl -n monitoring logs ds/alloy -c alloy --tail=30 || true

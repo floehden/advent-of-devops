@@ -1,0 +1,62 @@
+# Alerts for the demo app. Prometheus evaluates them every 15 s; an alert is "pending" while the
+# condition holds for less than `for`, then "firing" and sent to Alertmanager.
+# The `for` durations are short so that verify.sh can watch them fire; in production use 5m or
+# more, so a single slow minute doesn't page anyone. Unit tests: tests/alerts-test.yaml.
+# Every alert sets the label namespace=demo-app: Alertmanager routes on it (to the app team), and
+# sum()/absent() drop the labels of the series they aggregate.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: demo-app
+  namespace: demo-app
+  labels:
+    app.kubernetes.io/name: demo-app
+spec:
+  groups:
+    - name: demo-app
+      rules:
+        # `up == 0` alone misses the worst case: with 0 pods there's no target, no `up` series
+        # and nothing to compare. absent(... == 1) fires when no target is up, for whatever reason.
+        - alert: DemoAppDown
+          expr: absent(up{job="demo-app", namespace="demo-app"} == 1)
+          for: 1m
+          labels:
+            severity: critical
+            namespace: demo-app
+          annotations:
+            summary: No demo-app pod can be scraped
+            description: >-
+              Prometheus has had no healthy demo-app target for more than 1 minute: no pod is
+              running, or none answers on /metrics.
+            runbook_url: https://github.com/floehden/advent-of-devops/blob/main/day-11/README.md#demoappdown
+
+        # Probes and scrapes are excluded: they hit /health and /metrics every few seconds,
+        # always succeed, and would dilute the error ratio of the requests users make.
+        - alert: DemoAppHighErrorRate
+          expr: |
+            sum(rate(http_requests_total{job="demo-app", route!~"/metrics|/health", status_code=~"5.."}[5m]))
+              /
+            sum(rate(http_requests_total{job="demo-app", route!~"/metrics|/health"}[5m]))
+              > 0.05
+          for: 1m
+          labels:
+            severity: warning
+            namespace: demo-app
+          annotations:
+            summary: More than 5 % of demo-app requests fail
+            description: '{{ $value | humanizePercentage }} of requests returned a 5xx status over the last 5 minutes.'
+            runbook_url: https://github.com/floehden/advent-of-devops/blob/main/day-11/README.md#demoapphigherrorrate
+
+        - alert: DemoAppHighLatency
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le) (rate(http_request_duration_seconds_bucket{job="demo-app", route!~"/metrics|/health"}[5m]))
+            ) > 1
+          for: 1m
+          labels:
+            severity: warning
+            namespace: demo-app
+          annotations:
+            summary: demo-app p95 latency above 1 s
+            description: '95 % of requests took up to {{ $value | humanizeDuration }} over the last 5 minutes (threshold 1 s).'
+            runbook_url: https://github.com/floehden/advent-of-devops/blob/main/day-11/README.md#demoapphighlatency

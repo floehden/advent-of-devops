@@ -1,0 +1,97 @@
+# Stand-in for the app team's Slack/PagerDuty: Alertmanager's webhook receiver "demo-app-team"
+# posts every notification here, and this pod prints one JSON line per alert. With that, the whole
+# path (rule -> Prometheus -> Alertmanager -> receiver) can be tested without an external service:
+#   kubectl -n monitoring logs deploy/alert-receiver
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alert-receiver
+  namespace: monitoring
+data:
+  receiver.py: |
+    import json
+    import sys
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            for alert in body.get("alerts", []):
+                print(json.dumps({
+                    "receiver": body.get("receiver"),
+                    "status": alert["status"],
+                    "alertname": alert["labels"].get("alertname"),
+                    "severity": alert["labels"].get("severity"),
+                    "summary": alert["annotations"].get("summary"),
+                    "startsAt": alert["startsAt"],
+                }), flush=True)
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *args):  # no access log, only the alerts
+            pass
+
+    print("listening on :8080", file=sys.stderr, flush=True)
+    HTTPServer(("", 8080), Handler).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alert-receiver
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: alert-receiver
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: alert-receiver
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: alert-receiver
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: receiver
+          image: python:3.14-alpine@sha256:612257d84643cd0004760235eac1b33ca0b4b7d45910a9644033020e9a316487
+          command: [python, -u, /app/receiver.py]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: http
+          resources:
+            requests: { cpu: 5m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: app
+              mountPath: /app
+      volumes:
+        - name: app
+          configMap:
+            name: alert-receiver
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alert-receiver
+  namespace: monitoring
+spec:
+  selector:
+    app.kubernetes.io/name: alert-receiver
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

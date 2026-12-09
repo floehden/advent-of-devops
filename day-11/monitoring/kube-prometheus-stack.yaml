@@ -1,0 +1,95 @@
+# Values for prometheus-community/kube-prometheus-stack (version pinned in deploy.sh).
+# Prometheus Operator, Prometheus, Alertmanager, Grafana, kube-state-metrics, node-exporter.
+
+prometheus:
+  prometheusSpec:
+    # By default Prometheus only selects ServiceMonitors and PrometheusRules that carry the
+    # label release=<helm release name>. The page turns that off for ServiceMonitors only; a
+    # PrometheusRule without the label is then silently ignored. Turn it off for both (and for
+    # PodMonitors), so the app's own objects are picked up from any namespace.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 2d
+    # Without a volume claim the chart keeps the TSDB in an emptyDir: every change to the
+    # Prometheus spec (resources, version, ...) recreates the pod and deletes all history.
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 5Gi
+    resources:
+      requests: { cpu: 200m, memory: 512Mi }
+      limits: { memory: 1Gi }
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 128Mi }
+  config:
+    route:
+      group_by: [namespace, alertname]
+      # Short waits, so a firing alert reaches a receiver within seconds in this demo.
+      # Production: group_wait 30s, group_interval 5m (the chart defaults).
+      group_wait: 10s
+      group_interval: 1m
+      repeat_interval: 12h
+      receiver: "null"
+      routes:
+        - receiver: "null"
+          matchers: ['alertname = "Watchdog"']
+        # Alerts of the demo app. A real setup sends these to Slack, PagerDuty, email, ...
+        # (see the page's Slack example); here they go to the app team's webhook receiver,
+        # which is just a log of what would have been sent.
+        - receiver: demo-app-team
+          matchers: ['namespace = "demo-app"']
+    receivers:
+      - name: "null"
+      - name: demo-app-team
+        webhook_configs:
+          - url: http://alert-receiver.monitoring.svc:8080/
+            send_resolved: true
+    templates:
+      - /etc/alertmanager/config/*.tmpl
+
+grafana:
+  # No adminPassword: the chart generates a random one into the Secret monitoring-grafana.
+  # (The page's "prom-operator" was the old default.)
+  defaultDashboardsTimezone: browser
+  sidecar:
+    dashboards:
+      # ConfigMaps with this label, in any namespace, are loaded as dashboards. The app's
+      # dashboard lives next to the app (k8s/dashboard.yaml).
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring.svc:3100
+      jsonData:
+        maxLines: 1000
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 384Mi }
+
+# kind runs the control plane's components with their metrics bound to 127.0.0.1, so Prometheus
+# can't scrape them. With these enabled, the targets are "down" and the stack fires TargetDown,
+# KubeControllerManagerDown, KubeSchedulerDown, ... from minute one: noise that teaches you to
+# ignore alerts. On a cluster where they're reachable (or not visible at all, as on EKS/GKE/AKS),
+# configure them accordingly instead of disabling them blindly.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
