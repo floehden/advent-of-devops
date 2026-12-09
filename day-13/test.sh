@@ -96,7 +96,8 @@ check "3. checkov --check CRITICAL,HIGH: 0 checks run, exit 0, even on the vulne
 check "4. no secret in the fixed code (gitleaks with the custom rule, Trivy, Checkov)" \
   test "$(grep -E '^\| secrets ' "$reports/fixed/summary.md" | grep -c '✅ pass')" = 3
 check "5. docker inspect: User is 10001:10001" test "$(docker inspect "$FIXED_IMAGE" | jq -r '.[0].Config.User')" = 10001:10001
-check "   ... and empty for the vulnerable image (root)" test -z "$(docker inspect "$VULN_IMAGE" | jq -r '.[0].Config.User')"
+# // "": the field is "" with Docker Desktop and missing (null) with the Docker on GitHub's runners.
+check "   ... and empty for the vulnerable image (root)" test -z "$(docker inspect "$VULN_IMAGE" | jq -r '.[0].Config.User // ""')"
 check "6. npm audit: 0 vulnerabilities" grep -q '^| deps | npm audit | C0 H0 M0 L0 ' "$reports/fixed/summary.md"
 
 echo "The fixed image at runtime"

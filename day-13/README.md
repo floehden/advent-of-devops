@@ -464,36 +464,76 @@ fails the manifest that uses `secretKeyRef` and passes the one with the literal 
   Written out, it passes.
 - **Fixed false positive in my own gitleaks rule**: `API_KEY_FILE: /run/secrets/app/api-key`
   matched. Values starting with `/` are excluded.
+- **First CI run: one test failed, only on the runner.** For an image without `USER`,
+  `docker inspect | jq -r '.[0].Config.User'` prints an empty line with Docker Desktop and `null`
+  with the Docker on GitHub's runners (the field is missing). The page's validation step 5 has the
+  same problem. `// ""` handles both.
 - **BSD sed doesn't understand `\n` in a replacement**, which broke a mutation test on macOS; the
   edits use perl now.
 
 ### Comparison with the reference solution
 
-The page shows the commands and their expected output, not `security-scan.sh` itself.
+The reference has a fixed Dockerfile, a `secure.tf`, a GitHub Actions workflow with four jobs and
+a `security-scan.sh`. I ran all of it: the script on the page's vulnerable files and on the
+reference's own fixed files, the Dockerfile with the page's app and with mine, and `secure.tf`
+through `tofu validate`, Trivy and Checkov.
+
+**The script gates on one thing.** Only CRITICAL image vulnerabilities decide the exit code. The
+Dockerfile and Kubernetes results are written to files and never read, and Checkov runs with
+`|| true`:
+
+| Input | Reference script | Mine |
+|---|---|---|
+| The page's vulnerable files | exit 1, from the image's 24 CRITICAL. The Dockerfile scan finds 2 CRITICAL (the ENV secrets) and prints `✓ Dockerfile scan complete` | exit 1, 14 of 17 checks fail |
+| The reference's own fixed files | **`PASSED`, exit 0**, although `secure.tf` doesn't validate, has a Trivy CRITICAL and fails 14 Checkov checks | – |
+| Secrets | not scanned (Trivy's default secret rules on the image only) | three detectors |
+
+`checkov --output-file` isn't a Checkov option: argparse accepts it as an abbreviation of
+`--output-file-path`, so `security-reports/terraform-scan.json` is a directory with
+`results_json.json` in it.
+
+**The Dockerfile:**
 
 | | Reference | Mine |
 |---|---|---|
-| Expected result | 3 CRITICAL, 12 HIGH | 24 CRITICAL, 592 HIGH for the page's Dockerfile (Trivy); Grype 25 / 490 |
-| Steps | image, Dockerfile, Terraform, Kubernetes | plus dependencies and secrets; validity checks before the scanners |
-| Gates | `--exit-code 1` per command | one exit code for all gates, 2 for a tool error |
-| Checkov | `--check CRITICAL,HIGH`: runs nothing without an API key | every failed check counts, skips with reasons |
-| Secrets | `grep -r "password\|api.key\|secret"` | three detectors and a custom rule; each finds something the others don't |
-| Report | "Reports saved to: security-reports/" | summary with every gate, JSON, SARIF, SBOM, CI job summary, code scanning |
-| Tags | `my-app:latest` | fixed versions, base image pinned by digest |
-| Fixes | not shown | [REMEDIATION.md](REMEDIATION.md): 10 findings fixed, open items with next steps |
+| Base | `node:24-alpine`, tag only, `apk upgrade` at build time | `node:26.15.0-alpine3.25` pinned by digest |
+| npm in the image | kept: **22 HIGH** (all in npm's bundled packages), passes the CRITICAL-only gate | removed: 0 |
+| `RUN npm audit fix` | with the page's app (express 4.17.1): **the build fails** (exit 1, 5 high it can't fix without `--force`). With fixed dependencies it works, but changes the lock file at build time, so the image isn't what was tested | dependencies fixed in the lock file, `npm ci` from it |
+| `npm ci --only=production` | works, with `npm warn config only Use --omit=dev` | `--omit=dev --ignore-scripts` |
+| Code ownership | `COPY --chown=node:node . .`: the app can overwrite its own code | root-owned, read-only for UID 10001 |
+| Build context | no `.dockerignore`: the Dockerfile ends up in the image (checked), and `RUN rm -rf .git/` after the `COPY` leaves it in the layer below | allowlist `.dockerignore` |
+| Health check | `node healthcheck.js`, a file that doesn't exist: **`unhealthy` after 65 s** while the app answers `/health` | `wget` on `/health` |
 
-Three things in the reference's checklist don't work as written:
+**`secure.tf`:**
 
-- **Step 3 can't fail.** `checkov --check CRITICAL,HIGH` without an API key selects no check;
-  it "shows all passed" for the vulnerable Terraform too.
-- **Step 4 can't pass.** The grep matches every README and variable name that contains "password"
-  or "secret": 102 lines here.
-- **`trivy image --severity CRITICAL my-app:latest | grep CVE-2023-`** filters by the year a CVE
-  was *assigned*, which says nothing about how relevant it is, and the image it scans is tagged
-  `:latest`, which the page's own best practices advise against.
+- **Doesn't validate:** `aws_s3_bucket.logs` and `aws_kms_key.rds` are referenced, never declared
+  (`Reference to undeclared resource`, twice).
+- **Fails the page's own target** "no high-severity misconfigurations": Trivy finds AWS-0104
+  (CRITICAL, egress to `0.0.0.0/0` on all protocols, under the comment `# Egress restricted`) and
+  AWS-0132 (HIGH, AES256 instead of a customer-managed key). Checkov: 14 failed of 38.
+- HTTP and HTTPS from `0.0.0.0/0` directly on the web security group; no subnet group or security
+  group for the database, so it lands in the default VPC with the default security group.
+- `# Enable enhanced monitoring` above `enabled_cloudwatch_logs_exports`: that's log export.
+  Enhanced monitoring is `monitoring_interval` with a role (CKV_AWS_118 fails).
+- Good: `manage_master_user_password`, `storage_encrypted` with a KMS key, deletion protection,
+  backups, the public access block. The same choices as mine, which adds TLS enforcement, IAM
+  authentication, Multi-AZ, Performance Insights, network rules by security group and tests.
 
-The reference does name the right tools and the right order (image, Dockerfile, IaC, manifests),
-and `--exit-code 1` with a severity filter is the right way to make Trivy a gate.
+**The workflow** has the right shape: SARIF to code scanning, a weekly schedule, `npm audit
+--audit-level=high`, a gate on CRITICAL image vulnerabilities. But the Trivy config job has no
+`exit-code` and can never fail, while the Checkov job (`soft_fail: false`, no API key) would fail
+on the reference's own Terraform. Actions are referenced by tag (`@v0.36.0`, `@v4`), which can be
+moved; the workflows in this repository pin them by commit SHA.
+
+**The page's checklist** has two checks that don't work as written: `checkov --check CRITICAL,HIGH`
+selects no check without an API key and passes the vulnerable Terraform, and the secrets grep
+matches every README and variable name (102 lines here).
+
+**What the reference gets right:** the right tools in the right order, `--ignore-unfixed` (the
+same idea as my "no fixable HIGH" gate), the RDS-managed password, SARIF upload and scheduled
+scans. What it misses shows up only when it runs: a Dockerfile that doesn't build with the page's
+app and a health check that can't pass, Terraform that doesn't validate, and a script that reports
+`PASSED` for all of it.
 
 ### Learnings
 
