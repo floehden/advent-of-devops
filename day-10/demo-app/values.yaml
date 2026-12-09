@@ -1,0 +1,110 @@
+# Default values for demo-app. Every environment file (values-dev/staging/prod.yaml) overrides
+# only what differs from here. values.schema.json validates the merged result: a typo like
+# `replicacount` or a string where a number belongs fails `helm lint`, `template` and `install`.
+
+# -- Number of pods. Ignored when autoscaling.enabled is true (the HPA owns the replica count then).
+replicaCount: 2
+
+image:
+  # -- Image without tag.
+  repository: demo-app
+  # -- Image tag. Empty: the chart's appVersion. Never "latest".
+  tag: ""
+  # -- IfNotPresent fits a fixed tag. kind clusters only have the image that was loaded into them.
+  pullPolicy: IfNotPresent
+
+# -- Overrides the chart name in resource names.
+nameOverride: ""
+# -- Overrides the full resource name (default: <release>-<chart>, or <release> if it contains the chart name).
+fullnameOverride: ""
+
+# Application settings, rendered into a ConfigMap and passed as environment variables.
+# A change rolls the pods: the Deployment carries a checksum of the ConfigMap.
+config:
+  # -- APP_NAME, returned by GET /. (The app reads APP_NAME, VERSION and PORT, nothing else.)
+  appName: Advent Demo App
+
+# -- Port the app listens on inside the container (PORT). Probes and the Service use it by name.
+containerPort: 3000
+
+service:
+  # -- ClusterIP, NodePort or LoadBalancer.
+  type: ClusterIP
+  # -- Service port.
+  port: 80
+  # -- Fixed node port (30000-32767), only for type NodePort. Empty: Kubernetes picks one.
+  nodePort: null
+
+ingress:
+  # -- Create an Ingress. Needs an ingress controller in the cluster.
+  enabled: false
+  # -- IngressClass, e.g. "nginx". Empty: the cluster's default class.
+  className: ""
+  # -- Extra annotations for the controller.
+  annotations: {}
+  # -- Host names; each routes / to the Service.
+  hosts: []
+  # -- TLS: list of {secretName, hosts}.
+  tls: []
+
+# -- Requests and limits. The app uses about 25 MiB of memory at rest (measured on Day 8).
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 128Mi
+
+probes:
+  readiness:
+    # -- GET /ready answers 503 for the app's first 5 seconds (simulated warm-up).
+    periodSeconds: 2
+    timeoutSeconds: 2
+    failureThreshold: 2
+  liveness:
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 3
+
+# -- Seconds to wait in preStop before SIGTERM, so the Service stops sending requests first (Day 8).
+preStopSleepSeconds: 5
+
+autoscaling:
+  # -- Create a HorizontalPodAutoscaler. Needs metrics-server; replicaCount is ignored when enabled.
+  enabled: false
+  minReplicas: 3
+  maxReplicas: 10
+  # -- Target average CPU utilization, in percent of the CPU request.
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  # -- Create a PodDisruptionBudget (only rendered with more than one replica or with autoscaling).
+  enabled: false
+  # -- At most this many pods evicted at once during a node drain.
+  maxUnavailable: 1
+
+# -- Pod-level security context. Meets Pod Security "restricted"; the image runs as UID 1000.
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Container-level security context.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# -- Spread the pods over nodes (preferred, not required).
+topologySpread: true
+
+# -- Extra labels for the pods.
+podLabels: {}
+# -- Extra annotations for the pods.
+podAnnotations: {}
+# -- Node selector, tolerations and affinity, passed through unchanged.
+nodeSelector: {}
+tolerations: []
+affinity: {}

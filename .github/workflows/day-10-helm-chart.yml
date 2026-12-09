@@ -1,0 +1,116 @@
+# Day 10: test the Helm chart without a cluster (lint, schema, rendered output per environment),
+# then deploy dev, staging and prod to a throwaway kind cluster and run the upgrade/rollback steps.
+name: "Day 10: Helm chart"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-10/**"
+      - "day-08/app/**" # the image the chart deploys
+      - ".github/workflows/day-10-helm-chart.yml"
+  pull_request:
+    paths:
+      - "day-10/**"
+      - "day-08/app/**"
+      - ".github/workflows/day-10-helm-chart.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HELM_VERSION: "v4.3.3"
+  KIND_VERSION: "v0.33.0" # node image: pinned in day-10/kind-config.yaml
+  KUBECTL_VERSION: "v1.37.3"
+  KUBECONFORM_VERSION: "v0.8.0"
+  TRIVY_VERSION: "v0.77.0"
+  METRICS_SERVER_VERSION: "v0.9.1"
+  KUBE_CONTEXT: kind-advent-day10
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-10
+
+jobs:
+  chart:
+    name: Chart tests (no cluster)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Install kubeconform
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          curl -fsSLO "${base}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL "${base}/CHECKSUMS" | grep " kubeconform-linux-amd64.tar.gz\$" | sha256sum -c -
+          tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
+          echo "${{ runner.temp }}" >> "$GITHUB_PATH"
+      - name: Versions
+        run: helm version --short && yq --version && kubeconform -v && shellcheck --version | sed -n 2p
+      # Lint, schema, kubeconform for every values file, rendered differences, rejected values
+      - name: test-chart.sh
+        run: ./test-chart.sh
+      - name: Trivy on the chart (prod values, fails on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: day-10/demo-app
+          helm-values: day-10/demo-app/values-prod.yaml
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: shellcheck
+        run: shellcheck test-chart.sh verify.sh
+      - name: helm package
+        run: helm package demo-app -d "$RUNNER_TEMP" && tar -tzf "$RUNNER_TEMP"/demo-app-*.tgz
+
+  deploy:
+    name: Deploy dev, staging, prod to kind
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Build the Day 8 image
+        run: docker build -t demo-app:1.0.0 ../day-08/app
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          kubectl_version: ${{ env.KUBECTL_VERSION }}
+          config: day-10/kind-config.yaml
+          cluster_name: advent-day10
+      - name: Wait for the node, load the image
+        run: |
+          kubectl wait --for=condition=Ready nodes --all --timeout=120s
+          kind load docker-image demo-app:1.0.0 --name advent-day10
+      # The prod values enable an HPA; without metrics-server it can't read CPU usage.
+      - name: Install metrics-server
+        run: |
+          kubectl apply -f "https://github.com/kubernetes-sigs/metrics-server/releases/download/${METRICS_SERVER_VERSION}/components.yaml"
+          kubectl -n kube-system patch deployment metrics-server --type=json \
+            -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+          kubectl -n kube-system rollout status deployment/metrics-server --timeout=120s
+      - name: verify.sh
+        run: ./verify.sh
+      - name: Debug output
+        if: failure()
+        run: |
+          helm list -A
+          for ns in demo-dev demo-staging demo-prod; do
+            echo "== $ns"
+            kubectl -n "$ns" get all,ingress,pdb,hpa,configmaps
+            kubectl -n "$ns" get events --sort-by=.lastTimestamp | tail -20
+          done

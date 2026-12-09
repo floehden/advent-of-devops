@@ -1,0 +1,28 @@
+{{ .Chart.Name }} {{ include "demo-app.version" . }} is deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+{{- if .Values.autoscaling.enabled }}
+Replicas: {{ .Values.autoscaling.minReplicas }}-{{ .Values.autoscaling.maxReplicas }} (HorizontalPodAutoscaler, needs metrics-server).
+{{- else }}
+Replicas: {{ .Values.replicaCount }}
+{{- end }}
+
+Wait until the pods are ready:
+  kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ include "demo-app.fullname" . }}
+
+1. Get the application URL:
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ . }}/   (needs an ingress controller and DNS for the host)
+{{- end }}
+{{- else if eq .Values.service.type "NodePort" }}
+  export NODE_PORT=$(kubectl get --namespace {{ .Release.Namespace }} -o jsonpath="{.spec.ports[0].nodePort}" service {{ include "demo-app.fullname" . }})
+  export NODE_IP=$(kubectl get nodes -o jsonpath="{.items[0].status.addresses[0].address}")
+  echo http://$NODE_IP:$NODE_PORT/
+{{- else if eq .Values.service.type "LoadBalancer" }}
+  kubectl get --namespace {{ .Release.Namespace }} service {{ include "demo-app.fullname" . }} -w   (wait for EXTERNAL-IP)
+{{- else }}
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "demo-app.fullname" . }} 8080:{{ .Values.service.port }}
+  curl http://localhost:8080/
+{{- end }}
+
+2. Run the chart's test (a request through the Service):
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}

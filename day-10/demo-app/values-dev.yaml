@@ -1,0 +1,11 @@
+# Development: one pod, no spreading, fast restarts. Only what differs from values.yaml.
+#   helm upgrade --install demo-app ./demo-app -f demo-app/values-dev.yaml -n demo-dev --create-namespace
+replicaCount: 1
+
+config:
+  appName: Advent Demo App (dev)
+
+# One pod: nothing to keep traffic away from during a restart, so don't wait for it.
+preStopSleepSeconds: 0
+
+topologySpread: false

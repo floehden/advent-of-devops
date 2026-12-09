@@ -1,0 +1,30 @@
+# Production: autoscaling instead of a fixed replica count, disruption budget, TLS, more headroom.
+#   helm upgrade --install demo-app ./demo-app -f demo-app/values-prod.yaml -n demo-prod --create-namespace
+config:
+  appName: Advent Demo App
+
+autoscaling:
+  enabled: true # replicaCount is ignored: the HPA keeps 3-10 pods
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+
+ingress:
+  enabled: true
+  hosts:
+    - demo.example.com
+  tls:
+    - secretName: demo-example-com-tls
+      hosts:
+        - demo.example.com
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 96Mi
+  limits:
+    cpu: "1"
+    memory: 192Mi

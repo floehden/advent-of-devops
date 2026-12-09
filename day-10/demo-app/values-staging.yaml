@@ -1,0 +1,14 @@
+# Staging: like production, smaller. Two pods so rolling updates and drains behave as in prod.
+#   helm upgrade --install demo-app ./demo-app -f demo-app/values-staging.yaml -n demo-staging --create-namespace
+replicaCount: 2
+
+config:
+  appName: Advent Demo App (staging)
+
+podDisruptionBudget:
+  enabled: true
+
+ingress:
+  enabled: true
+  hosts:
+    - demo-staging.example.com
