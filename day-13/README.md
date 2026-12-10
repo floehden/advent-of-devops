@@ -398,6 +398,13 @@ Mutation tests: break one thing, the matching gate must fail
 All 43 tests passed.
 ```
 
+**CI** ([run 48420341368](https://github.com/floehden/advent-of-devops/actions/runs/48420341368)):
+green, all 43 tests, 5 min 10 s for the job (4 min of it `test.sh`: two image builds, three image
+scans, seven mutation scans). The reports are in the job summary and the artifact, and code
+scanning shows no open alerts for the fixed code. It took three runs: the first failed on
+`Config.User` being `null` on the runner, the second was green but opened 9 code scanning alerts
+for the documented Checkov skips; the third closed them as fixed (see
+[What the tools found](#what-the-tools-found)).
 
 ### Experiments
 
