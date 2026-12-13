@@ -1,0 +1,78 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: broken-net
+---
+# Frontend app
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: broken-net
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+        tier: frontend
+    spec:
+      containers:
+      - name: frontend
+        image: nginx:alpine
+        ports:
+        - containerPort: 80
+---
+# Backend app
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: broken-net
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+        tier: backend
+    spec:
+      containers:
+      - name: backend
+        image: hashicorp/http-echo
+        args:
+        - -text=backend
+        - -listen=:5678
+        ports:
+        - containerPort: 5678
+---
+# Backend service (wrong selector!)
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: broken-net
+spec:
+  selector:
+    app: api  # Wrong! Should be 'backend'
+  ports:
+  - port: 80
+    targetPort: 5678
+---
+# Network policy that blocks everything
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-all
+  namespace: broken-net
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress

@@ -1,0 +1,103 @@
+# Day 14: the page's broken networking must fail verify.sh, the fix must pass it, and the fix without
+# its DNS policy must fail again. On a throwaway kind cluster whose CNI (kindnet) enforces
+# NetworkPolicies.
+name: "Day 14: Networking debugging"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-14/**"
+      - ".github/workflows/day-14-networking.yml"
+  pull_request:
+    paths:
+      - "day-14/**"
+      - ".github/workflows/day-14-networking.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KIND_VERSION: "v0.33.0" # node image: pinned in day-14/kind-config.yaml
+  KUBECTL_VERSION: "v1.37.3"
+  KUBECONFORM_VERSION: "v0.8.0"
+  K8S_VERSION: "1.37.0"
+  KUBE_CONTEXT: kind-advent-day14
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-14
+
+jobs:
+  lint:
+    name: Manifests and scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install kubeconform
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          curl -fsSLO "${base}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL "${base}/CHECKSUMS" | grep " kubeconform-linux-amd64.tar.gz\$" | sha256sum -c -
+          tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
+          echo "${{ runner.temp }}" >> "$GITHUB_PATH"
+      # -strict also rejects duplicate keys, which kubectl applies silently (the last one wins).
+      - name: kubeconform
+        run: kubeconform -strict -summary -kubernetes-version "${K8S_VERSION}" broken-app.yaml fixed-app.yaml
+      - name: shellcheck
+        run: |
+          shellcheck --version
+          shellcheck verify.sh
+
+  verify:
+    name: Broken fails, fixed passes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          kubectl_version: ${{ env.KUBECTL_VERSION }}
+          config: day-14/kind-config.yaml
+          cluster_name: advent-day14
+      - name: Wait for the nodes
+        run: kubectl wait --for=condition=Ready nodes --all --timeout=120s
+
+      - name: Apply both
+        run: |
+          kubectl apply -f broken-app.yaml -f fixed-app.yaml
+          for ns in broken-net fixed-net; do
+            kubectl -n "$ns" rollout status deployment/frontend --timeout=120s
+            kubectl -n "$ns" rollout status deployment/backend --timeout=120s
+          done
+      - name: The broken app fails verify.sh
+        run: |
+          if NAMESPACE=broken-net ./verify.sh; then
+            echo "::error::verify.sh passed on the broken app"; exit 1
+          fi
+      - name: The fix passes verify.sh
+        run: ./verify.sh
+      - name: The fix without its DNS policy fails verify.sh
+        run: |
+          kubectl -n fixed-net delete networkpolicy allow-dns
+          if ./verify.sh; then
+            echo "::error::verify.sh passed without DNS egress"; exit 1
+          fi
+          kubectl apply -f fixed-app.yaml
+
+      - name: Debug output
+        if: failure()
+        run: |
+          kubectl get pods,svc,endpointslices,networkpolicies -n broken-net -o wide || true
+          kubectl get pods,svc,endpointslices,networkpolicies -n fixed-net -o wide || true
+          kubectl get pods -n kube-system -o wide || true
