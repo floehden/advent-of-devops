@@ -1,0 +1,69 @@
+# Day 15: test.sh against a kind cluster with a local registry. Runs deploy.sh, check-health.sh and
+# backup.sh for real: deploy, update, failed rollout and rollback, SIGTERM during a rollout,
+# promotion, prod confirmation, lock, backup and restore. Locally the same suite runs on macOS's
+# bash 3.2; here on bash 5.
+name: "Day 15: Bash deployment scripts"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-15/**"
+      - ".github/workflows/day-15-bash-deploy.yml"
+  pull_request:
+    paths:
+      - "day-15/**"
+      - ".github/workflows/day-15-bash-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KIND_VERSION: "v0.33.0" # node image: pinned in day-15/kind-config.yaml
+  KUBECTL_VERSION: "v1.37.3"
+  KUBECONFORM_VERSION: "v0.8.0"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-15
+
+jobs:
+  test:
+    name: test.sh on kind
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install kind and kubectl
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          kubectl_version: ${{ env.KUBECTL_VERSION }}
+          install_only: true
+      - name: Install kubeconform
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          curl -fsSLO "${base}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL "${base}/CHECKSUMS" | grep " kubeconform-linux-amd64.tar.gz\$" | sha256sum -c -
+          tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
+          echo "${{ runner.temp }}" >> "$GITHUB_PATH"
+      - name: Versions
+        run: |
+          bash --version | head -1; docker version --format 'docker {{.Server.Version}}'; docker buildx version
+          kind version; kubectl version --client | head -1; shellcheck --version | sed -n 2p; jq --version
+      - name: Cluster and registry
+        run: ./cluster.sh up
+      - name: test.sh
+        run: ./test.sh
+      - name: Debug output
+        if: failure()
+        run: |
+          kubectl --context kind-advent-day15 get all -A -o wide || true
+          kubectl --context kind-advent-day15 get events -A --sort-by=.lastTimestamp | tail -n 40 || true

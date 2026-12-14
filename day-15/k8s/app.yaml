@@ -1,0 +1,88 @@
+# Template rendered by deploy.sh: every placeholder (a name in double underscores) is replaced, and
+# deploy.sh refuses to apply the result if one is left. The namespace comes from the environment's config (kubectl -n).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: __APP__
+  labels:
+    app: __APP__
+    app.kubernetes.io/name: __APP__
+    app.kubernetes.io/version: "__VERSION__"
+    environment: __ENVIRONMENT__
+  annotations:
+    # Shown by `kubectl rollout history`
+    kubernetes.io/change-cause: "deploy.sh __VERSION__ (commit __COMMIT__)"
+spec:
+  replicas: __REPLICAS__
+  revisionHistoryLimit: 10
+  # A rollout that makes no progress for this long is marked failed; `kubectl rollout status`
+  # then exits with an error instead of waiting for its whole timeout.
+  progressDeadlineSeconds: 60
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0 # old pods stay until new ones are ready: a broken version never takes over
+  selector:
+    matchLabels:
+      app: __APP__
+  template:
+    metadata:
+      labels:
+        app: __APP__
+        app.kubernetes.io/name: __APP__
+        app.kubernetes.io/version: "__VERSION__"
+        environment: __ENVIRONMENT__
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: __APP__
+          image: __IMAGE__
+          env:
+            - name: APP_ENV
+              value: __ENVIRONMENT__
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: __APP__
+  labels:
+    app: __APP__
+spec:
+  selector:
+    app: __APP__
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
