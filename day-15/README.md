@@ -312,6 +312,10 @@ The old pod stayed up the whole time (`maxUnavailable: 0`); the log has the even
 | ERR trap without the subshell guard (see below) | nothing failed | 1 failed: "no 'Unexpected error' in any log" (test added) |
 | `run` executes in the foreground (no `&` + `wait`) | **nothing failed**: SIGTERM took 58 s, the test allowed < 60 s | 1 failed: the limit is 15 s now, well below the 60 s progress deadline |
 
+**CI** ([run 49387373221](https://github.com/floehden/advent-of-devops/actions/runs/49387373221)):
+green on the first run, all 81 tests on bash 5.3.9 (Ubuntu), job 3 min 27 s; SIGTERM handled in
+under a second there too. Locally the same suite runs on bash 3.2.
+
 The page's checklist:
 
 | Check | Result |
@@ -343,7 +347,10 @@ The page's checklist:
   make `kubectl apply` fail on a deleted object. Measured: both `apply` and `create` accept it.
   What does fail is a Service's `clusterIP`: next to the original, "provided IP is already
   allocated"; in a cluster with another Service range, "does not match the current range".
-  `backup.sh` removes it (and the other server-set fields).
+  A stale `resourceVersion` matters only when the object exists again by the time it's applied:
+  restoring the reference's backup, a ReplicaSet that the Deployment had just recreated failed with
+  "the object has been modified" (see the comparison). `backup.sh` removes both, and the other
+  server-set fields.
 - **The page's parallel example loses failures.** `deploy & … wait` with no arguments returns 0
   even when a job failed. `wait "$pid"` for each job returns its status:
 
@@ -356,6 +363,73 @@ The page's checklist:
 - **BSD sed again** (as on Day 13): `\n` in a replacement doesn't work on macOS. The tests use perl.
 - **perl interpolates `$(` in a replacement**: the config-injection test first wrote the wrong
   value into its test config. The test helper builds configs in bash now.
+
+### Comparison with the reference solution
+
+The page's solution is a `deploy.sh`, a `check-health.sh` and a `backup.sh`, plus an explanation of
+strict mode, error handling, functions, logging and validation. I ran all three against the same
+kind cluster and registry (`DOCKER_REGISTRY=localhost:5001`, built from [app/](app/)), with a
+kubeconfig that only contains this cluster. One change: the safety check of my coding assistant
+refused to run `rm -f "${BACKUP_DIR}"/*.yaml`, a removal through a variable; it ran as
+`"${BACKUP_DIR:?}"/*.yaml`, which behaves the same here because `BACKUP_DIR` has a default.
+
+**`deploy.sh`, measured:**
+
+| Scenario | Reference | Mine |
+|---|---|---|
+| `./deploy.sh invalid 1.0.0` | exit 1, after checking Docker and the cluster (validation comes after the prerequisites) | exit 2, before anything else |
+| first deployment to a new environment | ❌ `deployments.apps "myapp" not found`: it only runs `kubectl set image` on an existing Deployment. By then it has pushed the image and created the namespace. No `[ERROR]` line, only `[INFO] Cleaning up...` | creates it |
+| `--dry-run` on a new environment | ❌ exit 1, `No pods are running`: the verification runs in dry-run mode too | exit 0, validated |
+| update (after I created the Deployment by hand) | exit 0, "Deployment verified", although `[WARN] Health check failed`: the check is `wget` to port 3000 inside the container (the app listens on 8080, and distroless has no `wget`), and a failed health check is only a warning. `Ready pods: 2/2` for one replica: it counts pods in phase Running, including the old one that's shutting down. The app reports version `dev`: the version never reaches the build, and nothing checks it | digest of every pod and `/version` checked |
+| broken version | ❌ exit 1 after 68 s, **no rollback**: dev stays on the broken template, with a crash-looping pod next to the old one | rolled back, exit 1 |
+| SIGTERM during the rollout | ❌ exit 1, **57 s after the signal** (the foreground `kubectl rollout status` delays the trap), no rollback: dev stays on the new version | exit 143 within a second, rolled back |
+| log file | 39 color escape sequences in one log; only the script's messages, not what docker and kubectl printed | no colors; every command with its output |
+
+**The rollback is never called.** `rollback()` is defined (line 263) and nothing calls it: no step,
+no trap. The page's target "Rollback on failure" is not met. Its `INT TERM` trap calls `error_exit`,
+which exits with 1 and leaves the deployment as it is.
+
+Other differences:
+
+| | Reference | Mine |
+|---|---|---|
+| Cluster | the current kubectl context | `KUBE_CONTEXT` from the environment's config, always passed explicitly |
+| Image reference | tag `:<version>`, plus a moving `<env>-latest` tag; `--skip-build` deploys a tag without checking that it exists | digest; an existing version is reused, never rebuilt |
+| Configuration | environment variables; the explanation recommends `source config.env` | a parsed config file per environment (a `$(...)` in a value is rejected, tested) |
+| Prod | no difference from dev | confirmation, `--yes` without a terminal |
+| Parallel runs | nothing | lock per environment |
+| Version format | `X.Y.Z` | semver incl. pre-releases, ≤ 63 characters |
+| Colors | always (`echo -e`), also into the log file | terminal only; `NO_COLOR`, `FORCE_COLOR` |
+| shellcheck | 7 warnings, among them 4× SC2155: `local x=$(cmd)` hides `cmd`'s failure, the strict-mode gap from [Key concepts](#strict-mode-and-where-it-stops-working) | clean |
+| Tests | none | 81, CI on bash 5, locally on 3.2 |
+
+**`check-health.sh`** works and has the page's output format. It doesn't distinguish a namespace
+that doesn't exist from one without pods (both `Ready: 0/0`, exit 1), counts terminating pods,
+and shows no reason for a pod that isn't ready (`Pending - Ready: false` for an image that can't
+be pulled; mine adds `ImagePullBackOff`).
+
+**`backup.sh`** has three problems:
+
+- **It backs up every Secret in the cluster** into an unencrypted tar.gz. On the kind cluster:
+  `bootstrap-token-abcdef` from `kube-system`, a token for joining nodes to the cluster. On a real
+  cluster: every application password, token and TLS key.
+- **It deletes every `*.yaml` in the backup directory**, not only its own files. A `notes.yaml` I
+  put there was gone after the first run.
+- **What it saves is hard to restore.** `kubectl get all --all-namespaces` is 41 objects in 7
+  namespaces, among them 18 Pods and 9 ReplicaSets that Kubernetes creates by itself, all with
+  `uid`, `resourceVersion`, `clusterIP`, `ownerReferences` and `status`. Applying its part for `dev`
+  into an empty namespace: the Pods and ReplicaSets were created and then removed again by the
+  garbage collector (their owners' uids no longer exist), one ReplicaSet failed with `Conflict: the
+  object has been modified` (the Deployment had recreated it a moment earlier), and the Deployment
+  came back as it was saved: the broken 3.3.0 version from the SIGTERM test, 0/1 ready.
+
+Retention by age (`find -mtime +7 -delete`) also means: if backups stop working, a week later the
+last good one is deleted. Mine keeps the newest N archives, whatever their age.
+
+**What's good in it:** the structure is clear (one function per step, `main`, `usage` with
+examples), the prerequisite check lists all missing tools at once, and `check-health.sh` with `jq`
+is short and readable. The explanation of strict mode and `command || error_exit` is right, as far
+as it goes: it doesn't mention that `set -e` is off inside functions called that way.
 
 ### Learnings
 
@@ -370,6 +444,8 @@ The page's checklist:
 - **Test the tests.** The SIGTERM test passed with the bug in place, because its limit was looser
   than the bug. A mutation found it in one run.
 - **bash 3.2 is still the bash on every Mac.** Test there, or require bash 5 explicitly.
+- **A rollback function nobody calls is not a rollback.** The reference has one; only a test with
+  a broken version shows that it never runs.
 
 ---
 

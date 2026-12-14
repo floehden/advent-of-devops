@@ -31,7 +31,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | 12 | [Log Parsing](https://devops-daily.com/advent-of-devops/day-12) | Observability | Intermediate | [day-12](day-12/) | ✅ |
 | 13 | [Security Scan](https://devops-daily.com/advent-of-devops/day-13) | Security | Intermediate | [day-13](day-13/) | ✅ |
 | 14 | [Networking Debugging](https://devops-daily.com/advent-of-devops/day-14) | Kubernetes | Advanced | [day-14](day-14/) | ✅ |
-| 15 | [Bash Scripting Day](https://devops-daily.com/advent-of-devops/day-15) | Automation | Beginner | – | ⬜ |
+| 15 | [Bash Scripting Day](https://devops-daily.com/advent-of-devops/day-15) | Automation | Beginner | [day-15](day-15/) | ✅ |
 | 16 | [Autoscaling](https://devops-daily.com/advent-of-devops/day-16) | Kubernetes | Intermediate | – | ⬜ |
 | 17 | [Serverless Deploy](https://devops-daily.com/advent-of-devops/day-17) | AWS Lambda & API Gateway | Intermediate | – | ⬜ |
 | 18 | [Deploy a Static Site](https://devops-daily.com/advent-of-devops/day-18) | S3 & CloudFront | Beginner | – | ⬜ |
