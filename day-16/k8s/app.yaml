@@ -1,0 +1,60 @@
+# The page's sample app (page/app.yaml) with two changes for scaling without errors:
+# - a readiness probe: a new pod gets traffic only once nginx answers. Without it, the Service sends
+#   requests to a pod that isn't listening yet (measured: see README).
+# - a preStop pause: on scale-down, the pod keeps serving for 5 s while the endpoint is removed
+#   everywhere, instead of closing connections that are still being routed to it.
+# The HPA computes utilization against the CPU request (100m).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: autoscale-demo
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-app
+  namespace: autoscale-demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web-app
+  template:
+    metadata:
+      labels:
+        app: web-app
+    spec:
+      containers:
+        - name: web
+          image: nginx:alpine
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 2
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-app
+  namespace: autoscale-demo
+spec:
+  selector:
+    app: web-app
+  ports:
+    - port: 80
+      targetPort: 80

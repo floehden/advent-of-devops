@@ -1,0 +1,20 @@
+# The page's busybox load generator (section 6 of its solution), unchanged.
+# Its alternative: kubectl run -it --rm load-generator --image=httpd:alpine --restart=Never \
+#   --namespace=autoscale-demo -- ab -n 100000 -c 100 http://web-app.autoscale-demo.svc.cluster.local/
+apiVersion: v1
+kind: Pod
+metadata:
+  name: load-generator
+  namespace: autoscale-demo
+spec:
+  containers:
+  - name: load
+    image: busybox
+    command:
+    - /bin/sh
+    - -c
+    - |
+      while true; do
+        wget -q -O- http://web-app.autoscale-demo.svc.cluster.local
+        sleep 0.01
+      done

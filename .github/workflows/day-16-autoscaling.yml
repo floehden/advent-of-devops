@@ -1,0 +1,105 @@
+# Day 16: a kind cluster with metrics-server, Prometheus and prometheus-adapter. verify.sh puts load
+# on two apps and checks that the CPU HPA and the custom-metric HPA scale up, that no request fails,
+# and that both scale back down. Then two mutations must make the static checks fail.
+name: "Day 16: Autoscaling"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-16/**"
+      - ".github/workflows/day-16-autoscaling.yml"
+  pull_request:
+    paths:
+      - "day-16/**"
+      - ".github/workflows/day-16-autoscaling.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KIND_VERSION: "v0.33.0" # node image: pinned in day-16/kind-config.yaml
+  KUBECTL_VERSION: "v1.37.3"
+  KUBECONFORM_VERSION: "v0.8.0"
+  K8S_VERSION: "1.37.0"
+  KUBE_CONTEXT: kind-advent-day16
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-16
+
+jobs:
+  lint:
+    name: Manifests and scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install kubeconform
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          curl -fsSLO "${base}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL "${base}/CHECKSUMS" | grep " kubeconform-linux-amd64.tar.gz\$" | sha256sum -c -
+          tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
+          echo "${{ runner.temp }}" >> "$GITHUB_PATH"
+      - name: kubeconform
+        run: kubeconform -strict -summary -kubernetes-version "${K8S_VERSION}" k8s/*.yaml page/*.yaml
+      - name: shellcheck
+        run: |
+          shellcheck --version
+          shellcheck setup.sh verify.sh load/k6-run.sh
+
+  autoscale:
+    name: Scale up, scale down, mutations
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          kubectl_version: ${{ env.KUBECTL_VERSION }}
+          config: day-16/kind-config.yaml
+          cluster_name: advent-day16
+      - name: Set up metrics-server, Prometheus, adapter and apps
+        run: ./setup.sh
+
+      - name: verify.sh (load, scale-up, scale-down)
+        run: ./verify.sh
+
+      - name: Without resources on web-app, the static checks fail
+        run: |
+          kubectl -n autoscale-demo patch deployment web-app --type=json \
+            -p '[{"op":"remove","path":"/spec/template/spec/containers/0/resources"}]'
+          kubectl -n autoscale-demo rollout status deployment/web-app --timeout=120s
+          sleep 60
+          if ./verify.sh --static; then
+            echo "::error::verify.sh --static passed without resource requests"; exit 1
+          fi
+          kubectl apply -f k8s/app.yaml
+          kubectl -n autoscale-demo rollout status deployment/web-app --timeout=120s
+      - name: Without prometheus-adapter, the static checks fail
+        run: |
+          kubectl -n monitoring scale deployment prometheus-adapter --replicas=0
+          kubectl -n monitoring wait --for=delete pod -l app.kubernetes.io/name=prometheus-adapter --timeout=120s
+          sleep 30
+          if ./verify.sh --static; then
+            echo "::error::verify.sh --static passed without the custom metrics API"; exit 1
+          fi
+
+      - name: Debug output
+        if: failure()
+        run: |
+          kubectl -n autoscale-demo get hpa,deploy,pods -o wide || true
+          kubectl -n autoscale-demo describe hpa || true
+          kubectl get apiservices | grep metrics || true
+          kubectl -n monitoring get pods || true
+          kubectl -n monitoring logs deploy/prometheus-adapter --tail=50 || true

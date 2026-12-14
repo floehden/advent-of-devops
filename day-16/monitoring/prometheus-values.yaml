@@ -1,0 +1,20 @@
+# prometheus-community/prometheus 31.2.0: only the server. It scrapes pods with the annotation
+# prometheus.io/scrape: "true" (the chart's kubernetes-pods job) and labels the series with
+# namespace and pod, which prometheus-adapter needs.
+alertmanager:
+  enabled: false
+kube-state-metrics:
+  enabled: false
+prometheus-node-exporter:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+server:
+  global:
+    # The chart's default is 1m. rate() needs at least two samples in its window, and the HPA
+    # reacts no faster than the data: 15s scrapes, 1m rate window.
+    scrape_interval: 15s
+    evaluation_interval: 15s
+  persistentVolume:
+    enabled: false
+  retention: 1d

@@ -1,0 +1,45 @@
+# The page's sample app, unchanged.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: autoscale-demo
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-app
+  namespace: autoscale-demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web-app
+  template:
+    metadata:
+      labels:
+        app: web-app
+    spec:
+      containers:
+        - name: web
+          image: nginx:alpine
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-app
+  namespace: autoscale-demo
+spec:
+  selector:
+    app: web-app
+  ports:
+    - port: 80
+      targetPort: 80
