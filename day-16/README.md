@@ -348,6 +348,12 @@ Two things I got wrong on the way:
 
 The CI runs `verify.sh`, then both mutations, and expects the static checks to fail.
 
+**CI** ([run 49405145576](https://github.com/floehden/advent-of-devops/actions/runs/49405145576)):
+passed on the first run, in 12 min 30 s for the cluster job, including a fresh `setup.sh`. On the
+GitHub runner: scale-up after 27 s (web-app) and 42 s (metrics-app), 0 of 359,902 and 0 of 6,000
+requests failed, back at 2 replicas after 316 s and 327 s. Both mutations failed the static checks
+with the same counts as locally (3 and 4).
+
 
 ### Comparison with the reference solution
 
