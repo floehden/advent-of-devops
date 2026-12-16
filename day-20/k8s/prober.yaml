@@ -1,0 +1,35 @@
+# Used by verify.sh: requests to both apps, 5 per second each, one line per request:
+#   <unix time> <app|app-env> ok <database user>     or     <unix time> <app|app-env> fail
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prober
+  namespace: day20
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: prober
+      image: busybox:1.37
+      command:
+        - sh
+        - -c
+        - |
+          while true; do
+            for svc in app app-env; do
+              body=$(wget -qO- -T 2 "http://$svc/" 2>/dev/null)
+              user=$(echo "$body" | sed -n 's/.*"user":"\([^"]*\)".*/\1/p')
+              if [ -n "$user" ]; then echo "$(date +%s) $svc ok $user"; else echo "$(date +%s) $svc fail"; fi
+            done
+            sleep 0.2
+          done
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }

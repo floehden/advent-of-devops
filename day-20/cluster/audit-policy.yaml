@@ -1,0 +1,15 @@
+# API server audit policy for Day 20.
+# Secrets at Metadata level: who, when, which Secret, which verb, and nothing of the content.
+# Request or RequestResponse would write the secret values into the audit log.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: ["RequestReceived"]
+rules:
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["secrets"]
+  - level: Metadata
+    resources:
+      - group: external-secrets.io
+  - level: None

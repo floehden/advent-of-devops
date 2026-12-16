@@ -1,0 +1,49 @@
+# LocalStack and a PostgreSQL database for Day 20, on the Docker network of the kind cluster
+# ("kind"), so the cluster, the rotation Lambda and the database reach each other by name.
+# setup.sh creates the cluster first: the network only exists after that.
+services:
+  localstack:
+    # Pinned to 4.14.0: the last LocalStack release that runs without an account.
+    # Later images require a LOCALSTACK_AUTH_TOKEN.
+    image: localstack/localstack:4.14.0
+    container_name: day20-localstack
+    ports:
+      - "127.0.0.1:4566:4566"   # only reachable from this machine
+    environment:
+      - SERVICES=secretsmanager,lambda,iam,sts,logs,kms
+      # The rotation function runs as a sibling container; it must reach the database.
+      - LAMBDA_DOCKER_NETWORK=kind
+      - LAMBDA_RUNTIME_ENVIRONMENT_TIMEOUT=60
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [kind]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:4566/_localstack/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Stands in for RDS. The superuser's password is random (setup.sh writes it to .cluster/, which
+  # git ignores) and used by nobody: setup.sh uses the superuser only through `docker exec` on the
+  # local socket. Everything else uses roles whose passwords are in Secrets Manager.
+  postgres:
+    image: postgres:18.1-alpine
+    container_name: day20-postgres
+    environment:
+      - POSTGRES_PASSWORD_FILE=/run/secrets/pg_superuser_password
+      - POSTGRES_DB=app
+    secrets: [pg_superuser_password]
+    networks: [kind]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "app"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+secrets:
+  pg_superuser_password:
+    file: .cluster/pg-superuser-password
+
+networks:
+  kind:
+    external: true

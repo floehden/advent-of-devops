@@ -1,0 +1,118 @@
+# The same image twice:
+#   app      reads the credentials from a Secret volume; follows a rotation without a restart.
+#   app-env  reads them from environment variables, as on the page; keeps the values it started
+#            with until its pods are replaced.
+# Neither has API access: no service account token, and no RBAC to read Secrets. The kubelet
+# mounts the Secret, not the app.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: app
+  namespace: day20
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: day20
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: app }
+  template:
+    metadata:
+      labels: { app: app }
+    spec:
+      serviceAccountName: app
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1000 # the Secret's files belong to root, group 1000: readable for the app only
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: day20-app:1.0.0
+          env:
+            - { name: CREDENTIALS_SOURCE, value: files }
+            - { name: CREDENTIALS_DIR, value: /etc/secrets/db }
+          ports: [{ containerPort: 3000 }]
+          readinessProbe:
+            httpGet: { path: /healthz, port: 3000 }
+          volumeMounts:
+            - { name: db-credentials, mountPath: /etc/secrets/db, readOnly: true }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 128Mi }
+      volumes:
+        # No subPath: files mounted with subPath are never updated.
+        - name: db-credentials
+          secret:
+            secretName: db-credentials
+            defaultMode: 0440
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-env
+  namespace: day20
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: app-env }
+  template:
+    metadata:
+      labels: { app: app-env }
+    spec:
+      serviceAccountName: app
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: day20-app:1.0.0
+          env:
+            - { name: CREDENTIALS_SOURCE, value: env }
+            - name: DB_HOST
+              valueFrom: { secretKeyRef: { name: db-credentials, key: host } }
+            - name: DB_PORT
+              valueFrom: { secretKeyRef: { name: db-credentials, key: port } }
+            - name: DB_NAME
+              valueFrom: { secretKeyRef: { name: db-credentials, key: dbname } }
+            - name: DB_USERNAME
+              valueFrom: { secretKeyRef: { name: db-credentials, key: username } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-credentials, key: password } }
+          ports: [{ containerPort: 3000 }]
+          readinessProbe:
+            httpGet: { path: /healthz, port: 3000 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+  namespace: day20
+spec:
+  selector: { app: app }
+  ports: [{ port: 80, targetPort: 3000 }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app-env
+  namespace: day20
+spec:
+  selector: { app: app-env }
+  ports: [{ port: 80, targetPort: 3000 }]

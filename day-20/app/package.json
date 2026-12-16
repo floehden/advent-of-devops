@@ -1,0 +1,16 @@
+{
+  "name": "day20-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reads its database credentials at runtime and follows rotations",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test 'test/*.test.js'"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  }
+}
