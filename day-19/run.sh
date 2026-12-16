@@ -47,7 +47,8 @@ trap 'kill "$sampler" 2>/dev/null' EXIT
 
 echo "== $test against $target ($script)"
 # The web dashboard's export is the HTML report (charts over time); its live server stays off.
-docker compose run --rm -T -e K6_WEB_DASHBOARD_PORT=-1 k6 run \
+# k6 runs as the host user: the image's own user (uid 12345) can't write to results/ on Linux.
+docker compose run --rm -T --user "$(id -u):$(id -g)" -e K6_WEB_DASHBOARD_PORT=-1 k6 run \
   --env TARGET="$target" --env BASE_URL="http://$target:3000" \
   --out "web-dashboard=export=/results/${out#results/}.html" \
   --quiet --summary-trend-stats="avg,min,med,p(90),p(95),p(99),max" \

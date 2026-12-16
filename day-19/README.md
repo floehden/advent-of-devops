@@ -175,8 +175,10 @@ docker compose down
 - **Two apps, same container limits.** The improvement is only an improvement if it's measured
   the same way. Both get 2 CPUs and 256 MB; the numbers in CI come from the same limits.
 - **Compare, don't hard-code.** A GitHub runner isn't my laptop. `verify.sh` doesn't expect
-  "800 req/s"; it expects the improved app to hold at least 1.5 times what the page's app holds,
+  "800 req/s"; it expects the improved app to hold at least 1.25 times what the page's app holds,
   and it overloads `/cpu` at 1.5 times the page's app's capacity *measured in the same run*.
+  On my machine the ratio is 2; on a 4-CPU GitHub runner it was 1.5, because k6 takes a core
+  there and the two worker threads don't get two full ones. Without the pool it's 1.0.
 - **Thresholds from what the endpoint does**, not one number for everything.
 - **The pool size is configured** (`WORKERS=2`): `os.availableParallelism()` reports the host's
   CPUs, not the container's limit.
@@ -226,6 +228,14 @@ load generator, not the app. Now each scenario starts with `rate × slowest resp
 page's own formula. Same lesson as on [Day 16](../day-16/README.md#learnings): check the load
 generator before blaming the app.
 
+**The first CI run: permission denied.** On the runner every number in verify.sh's output was
+empty. k6 had run and its thresholds had passed, but it couldn't write its JSON or HTML:
+`open /results/load-improved.json: permission denied`. The k6 image runs as its own user
+(uid 12345), and on Linux the bind-mounted `results/` belongs to the runner's user. Docker Desktop
+on macOS doesn't enforce that, so it worked locally. `run.sh` now runs k6 as the host user
+(`--user "$(id -u):$(id -g)"`). The same run showed that the stress steps were too coarse for a
+runner (400 → 600 req/s); they're now 100 req/s apart up to 800.
+
 **The stress threshold was too strict at first.** "No dropped requests" failed the 400 req/s step
 on the page's app because of a single dropped request out of 8,000. Now at most 0.1 % per step.
 
@@ -265,6 +275,8 @@ What the page gets right: the test types (load, stress, spike, soak) and the VU 
   custom error rate passes because it never gets data. A number that can't change isn't a
   measurement.
 - **Compare instead of hard-coding**, so the same check works on a laptop and a CI runner.
+- **Docker Desktop hides file ownership.** A container that writes to a bind mount as its own
+  user works on a Mac and fails on Linux; run it as the host user.
 
 ---
 
