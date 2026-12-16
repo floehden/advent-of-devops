@@ -6,7 +6,7 @@
 # 1. Both apps answer the same on every endpoint.
 # 2. The load test (expected traffic, thresholds per endpoint) passes on the improved app.
 # 3. The page's own load test fails its own p95 threshold, on its own app.
-# 4. Stress: the improved app holds at least 1.25 times the /cpu rate of the page's app.
+# 4. Stress: the improved app holds a higher /cpu rate than the page's app.
 # 5. Bottleneck: /cpu above the page's app's capacity slows down /fast and /health there, not on
 #    the improved app. The rate comes from step 4, so it fits whatever machine this runs on.
 # 6. Spike: the improved app takes 20x the traffic on /fast and recovers.
@@ -76,9 +76,9 @@ run stress baseline -e STEP=10s -e STEPS=$steps
 run stress improved -e STEP=10s -e STEPS=$steps
 cap_b=$(capacity baseline) cap_i=$(capacity improved)
 info "capacity on /cpu: baseline $cap_b req/s, improved $cap_i req/s"
-if [ "$cap_b" -gt 0 ] && [ "$((cap_i * 100))" -ge "$((cap_b * 125))" ]; then
-  ok "improved holds at least 1.25x the /cpu rate ($cap_i vs $cap_b req/s)"
-else bad "improved $cap_i req/s vs baseline $cap_b req/s: expected at least 1.25x"; fi
+if [ "$cap_b" -gt 0 ] && [ "$cap_i" -gt "$cap_b" ]; then
+  ok "improved holds a higher /cpu rate ($cap_i vs $cap_b req/s)"
+else bad "improved $cap_i req/s vs baseline $cap_b req/s: expected more"; fi
 
 # --- 5. bottleneck ------------------------------------------------------------------------------
 cpu_rate=$((cap_b * 3 / 2))

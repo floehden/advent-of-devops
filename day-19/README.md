@@ -175,10 +175,11 @@ docker compose down
 - **Two apps, same container limits.** The improvement is only an improvement if it's measured
   the same way. Both get 2 CPUs and 256 MB; the numbers in CI come from the same limits.
 - **Compare, don't hard-code.** A GitHub runner isn't my laptop. `verify.sh` doesn't expect
-  "800 req/s"; it expects the improved app to hold at least 1.25 times what the page's app holds,
-  and it overloads `/cpu` at 1.5 times the page's app's capacity *measured in the same run*.
-  On my machine the ratio is 2; on a 4-CPU GitHub runner it was 1.5, because k6 takes a core
-  there and the two worker threads don't get two full ones. Without the pool it's 1.0.
+  "800 req/s"; it expects the improved app to hold more than the page's app, and it overloads
+  `/cpu` at 1.5 times the page's app's capacity *measured in the same run*. On my machine the
+  ratio is 2; on a 4-CPU GitHub runner it was 1.25 to 1.5, because k6 takes a core there and the
+  two worker threads don't get two full ones. Without the pool it's 1.0. The bottleneck check is
+  the one with a wide margin: seconds against milliseconds.
 - **Thresholds from what the endpoint does**, not one number for everything.
 - **The pool size is configured** (`WORKERS=2`): `os.availableParallelism()` reports the host's
   CPUs, not the container's limit.
@@ -213,6 +214,11 @@ windows.
   again; bottleneck at 1200 req/s: `/fast` p95 16.5 s and `/health` 12.0 s on the page's app,
   0.4 ms and 0.3 ms on the improved one.
 - **Unit tests:** 4 of 4.
+- **CI** ([run 49910959962](https://github.com/floehden/advent-of-devops/actions/runs/49910959962),
+  4-CPU GitHub runner): verify.sh 8 of 8. Capacity 400 vs 500 req/s; bottleneck at 600 req/s:
+  `/fast` p95 14.7 s and `/health` 2.9 s on the page's app, 0.7 ms and 0.9 ms on the improved one;
+  the page's test fails its threshold with p95 850 ms. The mutation run: 6 passed, 2 failed
+  (capacity 400 vs 400; `/fast` 12.4 s under overload).
 
 ### What the tests found
 
@@ -234,7 +240,9 @@ empty. k6 had run and its thresholds had passed, but it couldn't write its JSON 
 (uid 12345), and on Linux the bind-mounted `results/` belongs to the runner's user. Docker Desktop
 on macOS doesn't enforce that, so it worked locally. `run.sh` now runs k6 as the host user
 (`--user "$(id -u):$(id -g)"`). The same run showed that the stress steps were too coarse for a
-runner (400 → 600 req/s); they're now 100 req/s apart up to 800.
+runner (400 → 600 req/s); they're now 100 req/s apart up to 800, and the check asks for more
+capacity instead of a fixed factor: the second run measured 400 vs 500 req/s, exactly on a 1.25×
+line.
 
 **The stress threshold was too strict at first.** "No dropped requests" failed the 400 req/s step
 on the page's app because of a single dropped request out of 8,000. Now at most 0.1 % per step.
