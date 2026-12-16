@@ -273,6 +273,12 @@ unit tests, `tofu fmt`/`validate`/`test` and shellcheck, then deploys to LocalSt
 runner (the functions are arm64), runs `verify.sh`, both mutations, and `verify.sh` again on the
 original.
 
+**CI** ([run 49846278630](https://github.com/floehden/advent-of-devops/actions/runs/49846278630)):
+passed on the first run, in under 5 minutes in total. On the arm64 runner (AWS CLI 2.43 was already
+installed): LocalStack started and 48 resources were deployed in 1.5 minutes, then 36 of 36
+checks passed. The mutations failed with the same counts as locally (1 and 5), and the original
+passed again with 36 of 36.
+
 ### Comparison with the reference solution
 
 The page shows its solution ([page/](page/)). Its handler runs in [test/page.test.js](test/page.test.js);
