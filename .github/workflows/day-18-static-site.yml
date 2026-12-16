@@ -1,0 +1,134 @@
+# Day 18: a static site in a private S3 bucket behind CloudFront.
+# - checks: the CloudFront configuration with tofu test (LocalStack's free edition has no
+#   CloudFront), shellcheck, Trivy.
+# - localstack: deploys the bucket (Day 7 module) and the site to LocalStack, runs verify.sh, then
+#   two mutations that must fail it.
+# - aws: deploys the site to a real bucket and distribution on every push to main, but only once
+#   the repository variables below are set. Until then it is skipped; it has never run.
+#     DAY18_AWS_ROLE_ARN       role to assume through GitHub OIDC (no stored keys)
+#     DAY18_BUCKET             tofu output bucket_name
+#     DAY18_DISTRIBUTION_ID    tofu output distribution_id
+name: "Day 18: Static site"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-18/**"
+      - "day-07/terraform-aws-s3-bucket/**"
+      - ".github/workflows/day-18-static-site.yml"
+  pull_request:
+    paths:
+      - "day-18/**"
+      - "day-07/terraform-aws-s3-bucket/**"
+      - ".github/workflows/day-18-static-site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false # never cancel a deploy halfway
+
+env:
+  TOFU_VERSION: "1.13.11"
+  TRIVY_VERSION: "v0.77.0"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-18
+
+jobs:
+  checks:
+    name: CloudFront config, scripts, security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      - name: tofu fmt
+        run: tofu -chdir=terraform fmt -check -recursive -diff
+      - name: tofu init
+        run: tofu -chdir=terraform init -backend=false -input=false
+      - name: tofu validate
+        run: tofu -chdir=terraform validate
+      - name: tofu test (mocked AWS provider)
+        run: tofu -chdir=terraform test
+      - name: shellcheck
+        run: shellcheck deploy.sh setup.sh verify.sh mutate.sh
+      - name: Trivy (fails on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: day-18/terraform
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  localstack:
+    name: Deploy to LocalStack and verify
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      - name: Tools
+        run: |
+          aws --version
+          jq --version
+      - name: Deploy (bucket, then site)
+        run: ./setup.sh
+      - name: Verify
+        run: ./verify.sh
+
+      # Each mutation must make verify.sh fail; setup.sh repairs it.
+      - name: "Mutation: deploy the way the page's workflow does"
+        run: |
+          ./mutate.sh page-deploy
+          if ./verify.sh; then echo "::error::verify.sh passed after the page's deploy"; exit 1; fi
+          ./setup.sh >/dev/null
+      - name: "Mutation: a bucket policy that lets anyone read"
+        run: |
+          ./mutate.sh public-policy
+          if ./verify.sh; then echo "::error::verify.sh passed with a public bucket policy"; exit 1; fi
+          ./setup.sh >/dev/null
+      - name: Verify again
+        run: ./verify.sh
+
+      - name: LocalStack logs
+        if: failure()
+        run: docker compose logs --tail 200
+      - name: Destroy
+        if: always()
+        run: ./setup.sh down
+
+  aws:
+    name: Deploy to AWS
+    needs: localstack
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DAY18_AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # OIDC: short-lived credentials for the role, no access keys in secrets
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.DAY18_AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Deploy the site, invalidate HTML and metadata
+        env:
+          BUCKET: ${{ vars.DAY18_BUCKET }}
+          DISTRIBUTION: ${{ vars.DAY18_DISTRIBUTION_ID }}
+          ENVIRONMENT: prod
+        run: ./deploy.sh "$BUCKET" "$DISTRIBUTION"

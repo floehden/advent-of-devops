@@ -39,3 +39,8 @@ output "access_logging_target" {
   description = "Bucket and prefix that receive this bucket's access logs, or null if access logging is off."
   value       = var.access_logging == null ? null : "${var.access_logging.target_bucket}/${var.access_logging.target_prefix}"
 }
+
+output "bucket_policy" {
+  description = "The bucket policy as JSON, e.g. to check in a consumer's tests which principals may read."
+  value       = aws_s3_bucket_policy.this.policy
+}

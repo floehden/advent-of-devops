@@ -6,6 +6,14 @@ All notable changes to this module are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `cloudfront_distribution_arns`: lets CloudFront distributions read the bucket's objects through
+  origin access control (OAC). Adds a bucket policy statement for `cloudfront.amazonaws.com` with
+  `s3:GetObject`, limited to the given distributions; the bucket stays private. First used by
+  [Day 18](../../day-18/).
+- Output `bucket_policy`: the bucket policy as JSON.
+
 ## [1.1.0] - 2026-12-05
 
 ### Added

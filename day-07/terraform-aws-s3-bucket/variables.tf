@@ -156,3 +156,20 @@ variable "log_delivery_source_bucket_arns" {
     error_message = "log_delivery_source_bucket_arns must contain S3 bucket ARNs (arn:aws:s3:::bucket-name)."
   }
 }
+
+variable "cloudfront_distribution_arns" {
+  description = <<-EOT
+    Lets these CloudFront distributions read objects through origin access control (OAC): adds a
+    bucket policy statement for `cloudfront.amazonaws.com` with `s3:GetObject`, limited to the
+    given distribution ARNs. The bucket stays private. Without `s3:ListBucket`, S3 answers 403 for
+    a missing object, so the distribution should map 403 to its error page.
+  EOT
+  type        = list(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for arn in var.cloudfront_distribution_arns : can(regex("^arn:aws[a-z-]*:cloudfront::[0-9]{12}:distribution/[A-Z0-9]+$", arn))])
+    error_message = "cloudfront_distribution_arns must contain CloudFront distribution ARNs (arn:aws:cloudfront::123456789012:distribution/EXAMPLE123)."
+  }
+}

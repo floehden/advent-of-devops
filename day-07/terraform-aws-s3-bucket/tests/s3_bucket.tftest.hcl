@@ -404,3 +404,54 @@ run "rejects_invalid_log_source_arn" {
   }
   expect_failures = [var.log_delivery_source_bucket_arns]
 }
+
+run "accepts_cloudfront_read" {
+  command = apply
+
+  variables {
+    cloudfront_distribution_arns = ["arn:aws:cloudfront::123456789012:distribution/E2EXAMPLE"]
+  }
+
+  assert {
+    condition     = jsondecode(aws_s3_bucket_policy.this.policy).Statement[0].Sid == "DenyInsecureTransport"
+    error_message = "DenyInsecureTransport must stay in the policy."
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_s3_bucket_policy.this.policy).Statement[1].Effect == "Allow" &&
+      jsondecode(aws_s3_bucket_policy.this.policy).Statement[1].Principal.Service == "cloudfront.amazonaws.com" &&
+      jsondecode(aws_s3_bucket_policy.this.policy).Statement[1].Action == "s3:GetObject" &&
+      jsondecode(aws_s3_bucket_policy.this.policy).Statement[1].Resource == "arn:aws:s3:::my-app-data-dev/*" &&
+      jsondecode(aws_s3_bucket_policy.this.policy).Statement[1].Condition.StringEquals["AWS:SourceArn"] == ["arn:aws:cloudfront::123456789012:distribution/E2EXAMPLE"]
+    )
+    error_message = "CloudFront should only get s3:GetObject on the objects, only for the given distributions."
+  }
+
+  assert {
+    condition     = aws_s3_bucket_public_access_block.this.block_public_policy && aws_s3_bucket_public_access_block.this.restrict_public_buckets
+    error_message = "The bucket must stay private: CloudFront reads it through OAC, not a public policy."
+  }
+}
+
+run "no_cloudfront_statement_by_default" {
+  command = apply
+
+  assert {
+    condition     = length(jsondecode(aws_s3_bucket_policy.this.policy).Statement) == 1
+    error_message = "Without distributions, the policy has only DenyInsecureTransport."
+  }
+
+  assert {
+    condition     = output.bucket_policy == aws_s3_bucket_policy.this.policy
+    error_message = "The bucket_policy output should be the policy that is applied."
+  }
+}
+
+run "rejects_invalid_cloudfront_arn" {
+  command = plan
+  variables {
+    cloudfront_distribution_arns = ["E2EXAMPLE"]
+  }
+  expect_failures = [var.cloudfront_distribution_arns]
+}

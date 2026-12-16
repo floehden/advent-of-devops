@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advent of DevOps - Day 18</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎄 Advent of DevOps</h1>
+            <p>Day 18: Static Site Deployment</p>
+        </header>
+
+        <main>
+            <section class="hero">
+                <h2>Welcome to My Static Site</h2>
+                <p>Deployed with AWS S3 + CloudFront</p>
+            </section>
+
+            <section class="features">
+                <div class="feature">
+                    <h3>⚡ Fast</h3>
+                    <p>Served from CloudFront edge locations</p>
+                </div>
+                <div class="feature">
+                    <h3>🔒 Secure</h3>
+                    <p>HTTPS enabled by default</p>
+                </div>
+                <div class="feature">
+                    <h3>📈 Scalable</h3>
+                    <p>Handles millions of requests</p>
+                </div>
+            </section>
+
+            <section class="info">
+                <h3>Deployment Info</h3>
+                <ul id="deployment-info">
+                    <li>Build: <span id="build-id">Loading...</span></li>
+                    <li>Deployed: <span id="deploy-time">Loading...</span></li>
+                    <li>Version: <span id="version">1.0.0</span></li>
+                </ul>
+            </section>
+        </main>
+
+        <footer>
+            <p>&copy; 2025 Advent of DevOps</p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

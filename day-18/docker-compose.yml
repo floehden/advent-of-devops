@@ -1,0 +1,17 @@
+# LocalStack for Day 18: S3 only. Its free edition has no CloudFront.
+#
+#   docker compose up -d --wait
+#   docker compose down        # throws away every emulated resource
+services:
+  localstack:
+    # Pinned to 4.14.0: the last LocalStack release that runs without an account.
+    image: localstack/localstack:4.14.0
+    ports:
+      - "127.0.0.1:4566:4566"   # only reachable from this machine
+    environment:
+      - SERVICES=s3,sts
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:4566/_localstack/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 30

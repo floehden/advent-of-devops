@@ -35,6 +35,20 @@ locals {
       ArnLike = { "aws:SourceArn" = var.log_delivery_source_bucket_arns }
     }
   }
+
+  # CloudFront with origin access control (OAC) reads objects on behalf of the given
+  # distributions only. No s3:ListBucket: a missing object is a 403, not a 404 (map both to the
+  # error page in the distribution).
+  allow_cloudfront_read = {
+    Sid       = "AllowCloudFrontRead"
+    Effect    = "Allow"
+    Principal = { Service = "cloudfront.amazonaws.com" }
+    Action    = "s3:GetObject"
+    Resource  = "${aws_s3_bucket.this.arn}/*"
+    Condition = {
+      StringEquals = { "AWS:SourceArn" = var.cloudfront_distribution_arns }
+    }
+  }
 }
 
 resource "aws_s3_bucket" "this" {
@@ -110,6 +124,7 @@ resource "aws_s3_bucket_policy" "this" {
     Statement = concat(
       [local.deny_insecure_transport],
       length(var.log_delivery_source_bucket_arns) > 0 ? [local.allow_log_delivery] : [],
+      length(var.cloudfront_distribution_arns) > 0 ? [local.allow_cloudfront_read] : [],
     )
   })
 
