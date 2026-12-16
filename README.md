@@ -33,7 +33,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | 14 | [Networking Debugging](https://devops-daily.com/advent-of-devops/day-14) | Kubernetes | Advanced | [day-14](day-14/) | ✅ |
 | 15 | [Bash Scripting Day](https://devops-daily.com/advent-of-devops/day-15) | Automation | Beginner | [day-15](day-15/) | ✅ |
 | 16 | [Autoscaling](https://devops-daily.com/advent-of-devops/day-16) | Kubernetes | Intermediate | [day-16](day-16/) | ✅ |
-| 17 | [Serverless Deploy](https://devops-daily.com/advent-of-devops/day-17) | AWS Lambda & API Gateway | Intermediate | [day-17](day-17/) | 🚧 |
+| 17 | [Serverless Deploy](https://devops-daily.com/advent-of-devops/day-17) | AWS Lambda & API Gateway | Intermediate | [day-17](day-17/) | ✅ |
 | 18 | [Deploy a Static Site](https://devops-daily.com/advent-of-devops/day-18) | S3 & CloudFront | Beginner | – | ⬜ |
 | 19 | [Load Testing](https://devops-daily.com/advent-of-devops/day-19) | Performance | Intermediate | – | ⬜ |
 | 20 | [Secrets Management](https://devops-daily.com/advent-of-devops/day-20) | Security | Intermediate | – | ⬜ |
