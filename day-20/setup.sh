@@ -118,6 +118,14 @@ fi
 if [ "$rotation" = false ]; then
   echo "--- rotation on (rotates once now)"
   tf apply -auto-approve -input=false -var-file=localstack.tfvars
+  # Enabling rotation succeeds even when the function can't run; the user name tells.
+  user=$(a secretsmanager get-secret-value --secret-id day20/database/app --query SecretString --output text | jq -r .username)
+  if [ "$user" != app_clone ]; then
+    echo "The first rotation didn't happen (user: $user). The function's log:" >&2
+    a logs tail /aws/lambda/day20-rotate-db --since 10m 2>&1 | tail -20 >&2 || true
+    exit 1
+  fi
+  echo "first rotation done: app -> app_clone"
 fi
 unset TF_VAR_api_key TF_VAR_api_secret
 

@@ -279,6 +279,13 @@ passes again (25 of 25):
   check connected to `localhost` inside the database container. The image trusts every local
   connection, whatever the password. The check now connects over the network, like the app does.
 
+**The first CI run.** On the runner, no rotation happened at all, and verify.sh failed 4 checks.
+LocalStack runs a function in a container of the function's architecture: arm64, which an x86
+runner can't start ("Execution environment … timed out during startup"). Day 17 ran into the same
+thing, and I didn't carry its fix over. The job now runs on an arm64 runner. setup.sh also didn't
+notice: enabling rotation succeeded without a working function. It now checks that the first
+rotation changed the user and stops if not.
+
 **LocalStack.**
 
 - `RotateSecret` with `RotateImmediately=false` fails with an internal error. OpenTofu retried it
