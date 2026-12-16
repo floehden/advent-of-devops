@@ -235,6 +235,13 @@ On LocalStack 4.14.0, MacBook (arm64):
 
 Both run in CI as well.
 
+**CI** ([run 49854900182](https://github.com/floehden/advent-of-devops/actions/runs/49854900182)):
+passed on the first run, in 5 minutes. `tofu test` 4 of 4, Trivy clean; on LocalStack 8 resources,
+`verify.sh` 20 of 20, the mutations failed with the same counts as locally (11 and 3), and 20 of 20
+again afterwards. The AWS job was skipped, as intended without its variables. The module change
+also passed the Day 7 workflow ([run 49854900611](https://github.com/floehden/advent-of-devops/actions/runs/49854900611)),
+including Checkov and all five examples applied to LocalStack.
+
 **The page's two deploy paths publish each other.** Its workflow excludes `.git/*`, `.github/*`,
 `README.md` and `terraform/*`, so it uploads `deploy.sh` (shown in the mutation). Its `deploy.sh`
 excludes `.git/*`, `*.sh`, `terraform/*` and `*.md`, and `.git/*` doesn't match `.github/`: a dry
