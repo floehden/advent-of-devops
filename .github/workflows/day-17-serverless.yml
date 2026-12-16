@@ -1,0 +1,113 @@
+# Day 17: Lambda functions behind API Gateway with DynamoDB, deployed by OpenTofu to LocalStack.
+# Unit tests for the handlers and for the configuration (mocked AWS provider) need no emulator;
+# the deploy job applies to LocalStack, runs verify.sh and then two mutations that must fail it.
+# No AWS account and no credentials: only LocalStack's dummy keys.
+name: "Day 17: Serverless"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-17/**"
+      - ".github/workflows/day-17-serverless.yml"
+  pull_request:
+    paths:
+      - "day-17/**"
+      - ".github/workflows/day-17-serverless.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TOFU_VERSION: "1.13.11"
+  NODE_VERSION: "24"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-17
+
+jobs:
+  unit:
+    name: Handlers, configuration, scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Handler unit tests
+        working-directory: day-17/src
+        run: npm test
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      - name: tofu fmt
+        run: tofu -chdir=terraform fmt -check -recursive -diff
+      - name: tofu init
+        run: tofu -chdir=terraform init -backend=false -input=false
+      - name: tofu validate
+        run: tofu -chdir=terraform validate
+      - name: tofu test (mocked AWS provider)
+        run: tofu -chdir=terraform test
+      - name: shellcheck
+        run: shellcheck setup.sh verify.sh
+
+  deploy:
+    name: Deploy to LocalStack and verify
+    needs: unit
+    # arm64 like the functions: LocalStack runs each one in a container of the function's
+    # architecture, which an x86 runner could only emulate.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      - name: Tools
+        working-directory: ${{ runner.temp }}
+        run: |
+          if ! command -v aws >/dev/null; then
+            curl -fsSL -o awscliv2.zip "https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip"
+            unzip -q awscliv2.zip && sudo ./aws/install
+          fi
+          aws --version
+          jq --version
+          docker compose version
+      - name: Deploy
+        run: ./setup.sh
+      - name: Verify
+        run: ./verify.sh
+
+      # Each mutation is deployed and must make verify.sh fail; then the original is deployed again.
+      - name: "Mutation: the handler logs the request body (personal data)"
+        run: |
+          sed -i 's/{ userId: user.id }/{ userId: user.id, body: event.body }/' src/app.js
+          grep -q 'body: event.body' src/app.js
+          ./setup.sh >/dev/null
+          if ./verify.sh; then echo "::error::verify.sh passed although the email is logged"; exit 1; fi
+          git checkout -- src/app.js
+      - name: "Mutation: logs are kept forever"
+        run: |
+          ./setup.sh -var log_retention_days=0 >/dev/null
+          if ./verify.sh; then echo "::error::verify.sh passed without log retention"; exit 1; fi
+      - name: Original again
+        run: |
+          ./setup.sh >/dev/null
+          ./verify.sh
+
+      - name: LocalStack logs
+        if: failure()
+        run: docker compose logs --tail 200
+      - name: Destroy
+        if: always()
+        run: ./setup.sh down

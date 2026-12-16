@@ -1,0 +1,8 @@
+{
+  "name": "advent-day17-users-api",
+  "private": true,
+  "description": "Lambda handlers for Day 17. No dependencies: the AWS SDK v3 comes with the nodejs24.x runtime.",
+  "type": "commonjs",
+  "engines": { "node": ">=24" },
+  "scripts": { "test": "node --test '../test/*.test.js'" }
+}
