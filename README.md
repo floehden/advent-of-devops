@@ -35,7 +35,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | 16 | [Autoscaling](https://devops-daily.com/advent-of-devops/day-16) | Kubernetes | Intermediate | [day-16](day-16/) | ✅ |
 | 17 | [Serverless Deploy](https://devops-daily.com/advent-of-devops/day-17) | AWS Lambda & API Gateway | Intermediate | [day-17](day-17/) | ✅ |
 | 18 | [Deploy a Static Site](https://devops-daily.com/advent-of-devops/day-18) | S3 & CloudFront | Beginner | [day-18](day-18/) | ✅ |
-| 19 | [Load Testing](https://devops-daily.com/advent-of-devops/day-19) | Performance | Intermediate | – | ⬜ |
+| 19 | [Load Testing](https://devops-daily.com/advent-of-devops/day-19) | Performance | Intermediate | [day-19](day-19/) | 🚧 |
 | 20 | [Secrets Management](https://devops-daily.com/advent-of-devops/day-20) | Security | Intermediate | – | ⬜ |
 | 21 | [Create a Reusable Template Repo](https://devops-daily.com/advent-of-devops/day-21) | Automation | Intermediate | – | ⬜ |
 | 22 | [Run a Local Cluster](https://devops-daily.com/advent-of-devops/day-22) | Kubernetes | Beginner | – | ⬜ |

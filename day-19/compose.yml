@@ -1,0 +1,36 @@
+# Day 19: both apps with the same limits, and k6 in the same network.
+#
+#   docker compose up -d --build --wait baseline improved
+#   docker compose run --rm k6 run /scripts/load.js -e TARGET=improved
+#   docker compose down
+#
+# 2 CPUs and 256 MB each: the same limits on a laptop and on a CI runner, so the numbers compare.
+x-app: &app
+  build:
+    context: .
+    dockerfile: app/Dockerfile
+  image: advent-day19-app:local
+  cpus: 2
+  mem_limit: 256m
+  init: true # PID 1 forwards SIGTERM to node
+
+services:
+  baseline: # the page's app, unchanged
+    <<: *app
+    command: ["node", "baseline.js"]
+
+  improved: # /cpu on 2 worker threads
+    <<: *app
+    # IMPROVED_ENTRY=baseline.js runs the page's app here instead: verify.sh must then fail.
+    command: ["node", "${IMPROVED_ENTRY:-server.js}"]
+    environment:
+      WORKERS: "2"
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["tools"] # only with `docker compose run`
+    working_dir: /scripts
+    volumes:
+      - ./k6:/scripts:ro
+      - ./page:/page:ro
+      - ./results:/results

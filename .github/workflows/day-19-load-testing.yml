@@ -1,0 +1,86 @@
+# Day 19: load tests with k6 against the page's app and an improved one, both limited to 2 CPUs.
+# verify.sh compares the two apps on the same runner, so the checks hold on any machine; the
+# report with this runner's numbers is kept as an artifact.
+name: "Day 19: Load testing"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-19/**"
+      - ".github/workflows/day-19-load-testing.yml"
+  pull_request:
+    paths:
+      - "day-19/**"
+      - ".github/workflows/day-19-load-testing.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+  K6_IMAGE: grafana/k6:2.4.0
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-19
+
+jobs:
+  checks:
+    name: Unit tests, scripts, k6 options
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Worker pool unit tests
+        working-directory: day-19/app
+        run: npm test
+      - name: shellcheck
+        run: shellcheck run.sh report.sh verify.sh
+      # k6 inspect evaluates each script's options: a typo in a scenario or threshold fails here.
+      - name: k6 inspect
+        run: |
+          for s in k6/load.js k6/stress.js k6/spike.js k6/bottleneck.js; do
+            docker run --rm -v "$PWD/k6:/scripts:ro" "$K6_IMAGE" inspect "/scripts/${s#k6/}" >/dev/null
+            echo "ok $s"
+          done
+
+  load:
+    name: Load, stress, spike, bottleneck
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Runner
+        run: nproc && free -m && docker version --format '{{.Server.Version}}'
+      - name: Verify
+        run: ./verify.sh
+      - name: Report
+        if: always()
+        run: |
+          [ -f results/REPORT.md ] && cat results/REPORT.md >>"$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: day-19-results
+          path: day-19/results/
+          retention-days: 14
+      # The page's app in place of the improved one: verify.sh must fail on stress and bottleneck.
+      - name: "Mutation: no worker pool"
+        run: |
+          if IMPROVED_ENTRY=baseline.js ./verify.sh; then
+            echo "::error::verify.sh passed with the page's app as the improved one"; exit 1
+          fi
+      - name: Stop
+        if: always()
+        run: docker compose down
