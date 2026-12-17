@@ -1,0 +1,37 @@
+project-template/
+├── .github/
+│   ├── workflows/
+│   │   ├── ci.yml
+│   │   ├── release.yml
+│   │   └── security.yml
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── bug_report.md
+│   │   └── feature_request.md
+│   └── pull_request_template.md
+├── .devcontainer/
+│   └── devcontainer.json
+├── .vscode/
+│   ├── settings.json
+│   └── extensions.json
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── CONTRIBUTING.md
+│   └── DEPLOYMENT.md
+├── scripts/
+│   ├── setup.sh
+│   ├── test.sh
+│   └── deploy.sh
+├── src/
+│   └── index.js
+├── tests/
+│   └── index.test.js
+├── .dockerignore
+├── .editorconfig
+├── .gitignore
+├── .pre-commit-config.yaml
+├── Dockerfile
+├── docker-compose.yml
+├── package.json
+├── README.md
+├── LICENSE
+└── CHANGELOG.md

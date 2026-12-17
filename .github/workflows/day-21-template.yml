@@ -1,0 +1,106 @@
+# Day 21: a template repository for Node.js services (day-21/template).
+# - checks: the template's tests, lint and formatting; shellcheck; Trivy.
+# - e2e: verify.sh creates a project from the template, initializes and sets it up, tests the
+#   hooks and the image, and tests the page's template; three mutations must make it fail.
+name: "Day 21: Template repository"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-21/**"
+      - ".github/workflows/day-21-template.yml"
+  pull_request:
+    paths:
+      - "day-21/**"
+      - ".github/workflows/day-21-template.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TRIVY_VERSION: "v0.77.0"
+  PRE_COMMIT_VERSION: "4.7.0"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-21
+
+jobs:
+  checks:
+    name: Template tests, scripts, security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Template tests, lint, formatting
+        working-directory: day-21/template
+        run: |
+          npm ci
+          npm test
+          npm run lint
+          npm run format:check
+      - name: shellcheck
+        run: shellcheck verify.sh mutate.sh template/scripts/*.sh
+      - name: Trivy (fails on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: day-21
+          skip-dirs: day-21/page,day-21/template/node_modules
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  e2e:
+    name: New project, hooks, image, page's template, mutations
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+      - name: pre-commit
+        run: |
+          pipx install "pre-commit==${PRE_COMMIT_VERSION}"
+          pre-commit --version
+          go version
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('day-21/template/.pre-commit-config.yaml', 'day-21/page/pre-commit-config.yaml') }}
+      - name: Verify
+        run: ./verify.sh
+
+      # Each mutation must make verify.sh fail; restore undoes it.
+      - name: "Mutation: no gitleaks hook (the page's detect-private-key only)"
+        run: |
+          ./mutate.sh no-gitleaks
+          if ./verify.sh; then echo "::error::verify.sh passed without gitleaks"; exit 1; fi
+          ./mutate.sh restore
+      - name: "Mutation: no coverage thresholds"
+        run: |
+          ./mutate.sh no-coverage-gate
+          if ./verify.sh; then echo "::error::verify.sh passed without coverage thresholds"; exit 1; fi
+          ./mutate.sh restore
+      - name: "Mutation: the page's Dockerfile"
+        run: |
+          ./mutate.sh page-dockerfile
+          if ./verify.sh; then echo "::error::verify.sh passed with the page's Dockerfile"; exit 1; fi
+          ./mutate.sh restore
+      - name: Verify again
+        run: ./verify.sh
