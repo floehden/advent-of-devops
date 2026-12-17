@@ -10,6 +10,8 @@ My solutions for [Advent of DevOps 2026](https://devops-daily.com/advent-of-devo
   Days 1–7 and the lessons that came up more than once ([on Medium](https://medium.com/@florian.loehden/f8f5f9d06e4f?sharedUserId=florian.loehden))
 - [From Kubernetes to observability, Days 8–12](blog/2026-12-12-advent-of-devops-days-8-to-12.md):
   why the calendar is a great way to learn many DevOps tools, and what Days 8–12 taught me ([on Medium](https://medium.com/@florian.loehden/9365cb2ab704))
+- [Security, Scaling and the Cloud, Days 13–20](blog/2026-12-20-advent-of-devops-days-13-to-20.md):
+  eight days from security scans to secrets rotation, and five lessons that came up more than once ([on Medium](https://medium.com/@florian.loehden/aac350cd70f1))
 
 ## Days
 
