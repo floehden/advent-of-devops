@@ -233,6 +233,11 @@ Cold, `setup.sh` takes 42 s, most of it to build the hook tools (gitleaks, actio
 | Trivy | 0 fixable HIGH/CRITICAL; the base image alone: 22 HIGH |
 | Template tests | 17 pass; 100% lines, 93% branches, 91% functions |
 
+**CI** ([run 50157826739](https://github.com/floehden/advent-of-devops/actions/runs/50157826739),
+GitHub runner, cold pre-commit cache): verify.sh 37 of 37; `setup.sh` 52 s, the image healthy
+after 5 s, zizmor 29 findings in the page's workflows. The mutations: `no-gitleaks` 3 failed,
+`no-coverage-gate` 1 failed, `page-dockerfile` 1 failed; after `restore`, 37 of 37 again.
+
 ### What the tests found
 
 **The mutations.** Each must make verify.sh fail, and does; `./mutate.sh restore` repairs it, and
@@ -268,6 +273,11 @@ verify.sh passes again (37 of 37):
   link references (`[Unreleased]: https://…`) at the end of its notes: my awk one-liner in the
   workflow read on to the end of the file after the last section. Only a real release showed it.
   Now [release-notes.sh](template/scripts/release-notes.sh) with 4 tests; 0.1.1's notes are right.
+
+**The first CI run.** 36 of 37: "zizmor found nothing in the page's workflows". GitHub's runners
+force coloured output, so every zizmor line started with an escape code, and verify.sh's
+`grep '^error\['` matched none of them. Reproduced locally with `FORCE_COLOR=1`. verify.sh now
+runs zizmor and actionlint with `NO_COLOR=1` and strips escape codes before matching.
 
 ### Comparison with the reference solution
 

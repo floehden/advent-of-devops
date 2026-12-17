@@ -37,7 +37,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | 18 | [Deploy a Static Site](https://devops-daily.com/advent-of-devops/day-18) | S3 & CloudFront | Beginner | [day-18](day-18/) | ✅ |
 | 19 | [Load Testing](https://devops-daily.com/advent-of-devops/day-19) | Performance | Intermediate | [day-19](day-19/) | ✅ |
 | 20 | [Secrets Management](https://devops-daily.com/advent-of-devops/day-20) | Security | Intermediate | [day-20](day-20/) | ✅ |
-| 21 | [Create a Reusable Template Repo](https://devops-daily.com/advent-of-devops/day-21) | Automation | Intermediate | [day-21](day-21/) | 🚧 |
+| 21 | [Create a Reusable Template Repo](https://devops-daily.com/advent-of-devops/day-21) | Automation | Intermediate | [day-21](day-21/) | ✅ |
 | 22 | [Run a Local Cluster](https://devops-daily.com/advent-of-devops/day-22) | Kubernetes | Beginner | – | ⬜ |
 | 23 | [Container Networking Puzzle](https://devops-daily.com/advent-of-devops/day-23) | Docker | Advanced | – | ⬜ |
 | 24 | [Harden a Config](https://devops-daily.com/advent-of-devops/day-24) | Security | Advanced | – | ⬜ |
