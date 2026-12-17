@@ -264,7 +264,7 @@ git config --unset core.hooksPath
 echo node_modules/ >.gitignore # the page lists a .gitignore, but doesn't show it
 git add -A >/dev/null 2>&1
 expect_fail "its pre-commit hooks fail on its own files" "$TMP/p7.log" 'Failed' pre-commit run --all-files
-info "failing hooks: $(grep -B0 'Failed$' "$TMP/p7.log" | sed -E 's/\.+Failed$//' | paste -sd, -)"
+info "failing hooks: $(grep 'Failed$' "$TMP/p7.log" | sed -E 's/\.+Failed$//' | paste -sd, -)"
 
 # setup.sh as on a fresh Debian machine with Node.js and pip (the node:24 image plus python3-pip).
 cd "$DAY" || exit 1
@@ -283,8 +283,10 @@ expect_fail "docker build fails: npm ci without a lock file" "$TMP/p9.log" 'exis
 expect_fail "with a lock file too: npm ci --only=production runs the prepare script, husky isn't installed" \
   "$TMP/p10.log" 'husky: not found' docker build --progress=plain -t "$PAGE_IMG" "$D"
 
-workflow_findings() { # actionlint and zizmor, with my template's hook versions
-  (cd "$Q" && pre-commit run -c "$T/.pre-commit-config.yaml" "$1" --files .github/workflows/*.yml) >"$TMP/$1.log" 2>&1
+workflow_findings() { # actionlint and zizmor, with my template's hook versions. Without colours:
+  # GitHub's runners force them, and escape codes would hide the findings from grep.
+  (cd "$Q" && NO_COLOR=1 pre-commit run -c "$T/.pre-commit-config.yaml" "$1" --files .github/workflows/*.yml) 2>&1 |
+    perl -pe 's/\e\[[0-9;]*m//g' >"$TMP/$1.log"
 }
 workflow_findings actionlint
 workflow_findings zizmor
