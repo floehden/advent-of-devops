@@ -258,6 +258,12 @@ An earlier manual run with the prober over 2.5 minutes:
 | app (files) | 19 ok | 349 ok (`app_clone`, then `app` after ~9 s) | 418 ok (`app`, then `app_clone`) |
 | app-env (the page's way) | 19 ok | 349 ok | 178 ok, then **240 failed** |
 
+**CI** ([run 49926873441](https://github.com/floehden/advent-of-devops/actions/runs/49926873441),
+arm64 GitHub runner): verify.sh 25 of 25. The app switched users 6 s and 0 s after the two
+rotations; 301 requests, 0 failed. The env-var app failed 20 requests after rotation 2. Both
+mutations make verify.sh fail with 2 checks each (`page-env`: 74 of 789 requests failed), and
+after `setup.sh` repairs them it passes again.
+
 ### What the tests found
 
 **The mutations.** Each must make verify.sh fail, and does; `setup.sh` repairs it, and verify.sh
