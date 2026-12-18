@@ -79,10 +79,16 @@ done
 # From inside kind's Docker network, to the node's NodePort, with SNI "localhost" so the name
 # in the certificate matches, and the local CA added to testssl's trust stores.
 NODE_IP=$(docker inspect -f '{{(index .NetworkSettings.Networks "kind").IPAddress}}' advent-day24-control-plane 2>/dev/null)
+# testssl.sh runs as its own user; on Linux it can't write to a directory of ours, so it gets
+# a temporary one anyone can write to.
 rm -f results/testssl.json
-docker run --rm --platform linux/amd64 --network kind -v "$PWD/.state/tls/ca.crt:/ca.crt:ro" -v "$PWD/results:/out" \
+OUT=$(mktemp -d)
+chmod 777 "$OUT"
+log=$(docker run --rm --platform linux/amd64 --network kind -v "$PWD/.state/tls/ca.crt:/ca.crt:ro" -v "$OUT:/out" \
   "$TESTSSL" --quiet --warnings off --add-ca /ca.crt --ip "$NODE_IP" --jsonfile /out/testssl.json --overwrite \
-  https://localhost:30443 >/dev/null 2>&1
+  https://localhost:30443 2>&1)
+cp "$OUT/testssl.json" results/testssl.json 2>/dev/null
+rm -rf "$OUT"
 if [ -s results/testssl.json ]; then
   grade=$(jq -r '.[] | select(.id=="overall_grade") | .finding' results/testssl.json)
   score=$(jq -r '.[] | select(.id=="final_score") | .finding' results/testssl.json)
@@ -93,6 +99,7 @@ if [ -s results/testssl.json ]; then
   case $grade in A*) ok "testssl.sh: grade $grade (score $score)" ;; *) bad "testssl.sh: grade ${grade:-?} (score ${score:-?})" ;; esac
 else
   bad "testssl.sh: no result (is the cluster up?)"
+  tail -10 <<<"$log" | indent
 fi
 
 # --- npm audit --------------------------------------------------------------------------------
