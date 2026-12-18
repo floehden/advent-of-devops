@@ -241,17 +241,31 @@ minute. Four further checks are reported as KNOWN on OrbStack (see below). setup
 
 After `restore`, 53 of 53 again.
 
+**CI** ([run 50325067220](https://github.com/floehden/advent-of-devops/actions/runs/50325067220),
+GitHub runner, Docker Engine 29.4.2, all three jobs green in 10 minutes):
+
+- verify.sh **57 of 57**: the 53 above plus the four isolation checks that are KNOWN on OrbStack.
+  From `edge` and from the second copy's network, the database, the backend and the frontend
+  are unreachable by IP. Scaling 1 → 3 → 1: 1 of 453 requests failed; the backend was served 3 s
+  after it started.
+- The mutations failed 3, 3, 1, 8 and 4 checks, the same as on the Mac. `publish-db` wasn't
+  published on Docker Engine either. After `restore`, 57 of 57 again.
+- verify-page.sh **35 of 35**, with the same 503 followed by four 502s from the page's nginx.
+- The first run ([50323167326](https://github.com/floehden/advent-of-devops/actions/runs/50323167326))
+  failed 4 checks: nginx's 30 s DNS timeout, see below.
+
 ### What the tests found
 
 - **On OrbStack, networks don't isolate each other.** A netshoot container on `edge` connects to
   the database on `data` and to the backend on `app` by IP, and so does a container on another
   project's network. DNS still isolates (`NXDOMAIN`), and the internal networks still have no
   route out, but anything on a non-internal network reaches every container. On a stock Docker
-  Engine 29.10 (Docker-in-Docker, same tests) both connections are dropped. verify.sh reports
-  these four checks as KNOWN on OrbStack and as failures anywhere else; CI runs on Docker Engine.
+  Engine 29.10 (Docker-in-Docker, same tests) both connections are dropped, and on the GitHub
+  runner's Docker Engine 29.4.2 all four checks pass. verify.sh reports them as KNOWN on OrbStack
+  and as failures anywhere else.
 - **A port on an internal-only container is silently ignored.** `ports: ["127.0.0.1:15432:5432"]`
   on the database: Compose shows it in the config, Docker stores the binding, nothing listens on
-  15432, no warning. Safe here, but a check that only looks at what's published wouldn't see that
+  15432, no warning. The same on OrbStack and on Docker Engine 29.4.2 in CI. Safe here, but a check that only looks at what's published wouldn't see that
   someone tried. verify.sh now checks the declared ports too; my first version let this mutation
   pass.
 - **Scaling down loses about one request.** With 3 replicas scaled to 1, nginx keeps the removed
