@@ -253,6 +253,9 @@ GitHub runner, Docker Engine 29.4.2, all three jobs green in 10 minutes):
 - verify-page.sh **35 of 35**, with the same 503 followed by four 502s from the page's nginx.
 - The first run ([50323167326](https://github.com/floehden/advent-of-devops/actions/runs/50323167326))
   failed 4 checks: nginx's 30 s DNS timeout, see below.
+- With Chainguard's nginx instead of nginx-unprivileged 1.29
+  ([run 50357829643](https://github.com/floehden/advent-of-devops/actions/runs/50357829643)):
+  the same results, 57 of 57, mutations 3, 3, 1, 8 and 4, the page's files 35 of 35.
 
 ### What the tests found
 
