@@ -80,6 +80,12 @@ jobs:
           kubectl version --client
       - name: Tools (kind, k3d, minikube, Skaffold, Tilt)
         run: ./tools.sh
+      # Six nodes (kind + k3d) on one host: each runs a kubelet or k3s with its own inotify
+      # watchers. Ubuntu's default of 128 instances per user is a known cause of nodes that
+      # crash on start (kind's "known issues"); one run lost a k3d agent that way.
+      - name: Raise inotify limits
+        run: |
+          sudo sysctl -w fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512
       - name: Set up both clusters
         run: ./setup.sh both
       - name: Verify

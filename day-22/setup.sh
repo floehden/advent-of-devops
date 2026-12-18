@@ -80,6 +80,17 @@ create_k3d() {
   connect_registry "k3d-$NAME"
 }
 
+# On Linux, every node container's kubelet (or k3s) uses inotify instances of the host. With
+# kind and k3d side by side, the usual default of 128 can run out and nodes crash on start.
+inotify_check() {
+  local f=/proc/sys/fs/inotify/max_user_instances
+  if [ -r "$f" ] && [ "$(cat "$f")" -lt 512 ]; then
+    echo "warning: fs.inotify.max_user_instances is $(cat "$f"); with both clusters, raise it:" >&2
+    echo "  sudo sysctl -w fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512" >&2
+  fi
+  return 0
+}
+
 up() { # kind|k3d
   local c=$1 k
   k=$(ctx "$c")
@@ -140,7 +151,7 @@ EOF
 
 case "${1:-}:${2:-}" in
   kind: | k3d:) up "$1" ;;
-  both:) up kind && up k3d ;;
+  both:) inotify_check && up kind && up k3d ;;
   kind:down | k3d:down) delete "$1" ;;
   down:)
     for c in kind k3d; do exists "$c" && delete "$c"; done

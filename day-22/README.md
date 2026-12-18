@@ -365,6 +365,12 @@ GitHub runner, x86, 4 CPUs, all four jobs green in 18 minutes):
   "synced without new pods" once: a Deployment can be ready before NGINX's upstream list has
   both pods, and `tilt up` can still be rolling out when the app first answers. verify.sh now
   waits for `rollout status` and for both replicas to answer before it checks or measures.
+- **Six nodes on one host.** The third CI run lost a k3d agent at start (`status=restarting`),
+  with the kind cluster already running, and k3d rolled the cluster back. The likely cause is
+  kind's known issue with inotify limits: Ubuntu allows 128 inotify instances per user, and every
+  node's kubelet or k3s takes some. The workflow now raises the limits as kind's documentation
+  recommends, and `setup.sh both` warns on Linux when they are low. k3d removed the agent's logs
+  on rollback, so the cause isn't proven.
 - **`set -e` and a command substitution.** setup.sh waited for k3s' CRDs with
   `have=$(kubectl get crd ...)`; while the CRD didn't exist yet, the failed assignment ended the
   script without a message.
