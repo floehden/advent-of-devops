@@ -29,6 +29,17 @@ if ! grep -qx "$CLUSTER" <<<"$(kind get clusters 2>/dev/null)"; then
   if [ -n "$previous" ]; then kubectl config use-context "$previous" >/dev/null; fi
 fi
 
+# Pods with hostUsers: false mount a new sysfs inside their user namespace, and the kernel only
+# allows that if nothing in the node's /sys is covered by another mount. On hosts with DMI data
+# (most Linux machines, GitHub's runners) kind mounts its own product_name and product_uuid over
+# the files in /sys/devices/virtual/dmi/id, and every such pod fails with "error mounting sysfs:
+# operation not permitted". They only give each node a unique id for joining the cluster.
+for node in $(kind get nodes --name "$CLUSTER"); do
+  docker exec "$node" sh -c 'for f in /sys/devices/virtual/dmi/id/product_name /sys/devices/virtual/dmi/id/product_uuid; do
+    while umount "$f" 2>/dev/null; do :; done
+  done'
+done
+
 # --- secrets: generated here, kept in .state (ignored by git), never in the manifests --------
 mkdir -p .state/tls
 chmod 700 .state

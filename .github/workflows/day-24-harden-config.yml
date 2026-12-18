@@ -60,13 +60,6 @@ jobs:
           curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
           echo "$(curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256")  kubectl" | sha256sum -c -
           sudo install -m 0755 kubectl /usr/local/bin/kubectl
-      # Pods with hostUsers: false need user namespaces inside kind's node containers. Ubuntu 24.04
-      # restricts user namespaces through AppArmor; this runner is thrown away after the job.
-      - name: User namespaces
-        run: |
-          uname -r
-          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone user.max_user_namespaces || true
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Set up
         run: ./setup.sh
       - name: Verify
