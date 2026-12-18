@@ -1,0 +1,18 @@
+# NGINX marks an upstream server as down for fail_timeout (10s) after max_fails (1) failed
+# attempts. In the dev loop, Skaffold and Tilt sync a file into both replicas at once and node
+# restarts in both; if a request hits that moment, NGINX takes both pods out and the Gateway
+# answers 502 for about 10 seconds. Kubernetes already removes unready pods from the endpoints,
+# so NGINX's own accounting is switched off for this Service.
+apiVersion: gateway.nginx.org/v1alpha1
+kind: UpstreamSettingsPolicy
+metadata:
+  name: hello
+  namespace: dev
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: hello
+  healthCheck:
+    passive:
+      maxFails: 0

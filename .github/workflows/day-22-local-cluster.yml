@@ -1,0 +1,172 @@
+# Day 22: local Kubernetes with kind and k3d, a shared local registry, NGINX Gateway Fabric, and
+# a dev loop with Skaffold and Tilt.
+# - checks: app tests, shellcheck, Trivy config scan.
+# - e2e: both clusters, verify.sh, four mutations that must fail it, verify.sh again.
+# - compare: kind and k3d timed and measured one after the other on a clean runner.
+# - page: the page's own scripts and configs on kind and k3d.
+name: "Day 22: Local cluster"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-22/**"
+      - ".github/workflows/day-22-local-cluster.yml"
+  pull_request:
+    paths:
+      - "day-22/**"
+      - ".github/workflows/day-22-local-cluster.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # kind, k3d, minikube, Skaffold and Tilt: pinned with checksums in day-22/tools.sh
+  KUBECTL_VERSION: "v1.37.3"
+  HELM_VERSION: "v4.3.3"
+  TRIVY_VERSION: "v0.77.0"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-22
+
+jobs:
+  checks:
+    name: App tests, scripts, security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: App tests
+        working-directory: day-22/app
+        run: npm test
+      - name: shellcheck
+        run: shellcheck -x tools.sh env.sh setup.sh verify.sh verify-page.sh compare.sh mutate.sh
+      - name: Trivy (fails on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: day-22
+          skip-dirs: day-22/page,day-22/page-app
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  e2e:
+    name: kind and k3d, dev loop, mutations
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: kubectl
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          echo "$(curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256")  kubectl" | sha256sum -c -
+          sudo install -m 0755 kubectl /usr/local/bin/kubectl
+          kubectl version --client
+      - name: Tools (kind, k3d, minikube, Skaffold, Tilt)
+        run: ./tools.sh
+      - name: Set up both clusters
+        run: ./setup.sh both
+      - name: Verify
+        run: ./verify.sh
+
+      # Each mutation must make verify.sh fail on kind; mutate.sh restore repairs it.
+      - name: "Mutation: no UpstreamSettingsPolicy"
+        run: |
+          ./mutate.sh no-upstream-policy
+          if ./verify.sh kind; then echo "::error::verify.sh passed without the UpstreamSettingsPolicy"; exit 1; fi
+          ./mutate.sh restore
+      - name: "Mutation: the page's sync destination"
+        run: |
+          ./mutate.sh page-sync-dest
+          if ./verify.sh kind; then echo "::error::verify.sh passed with dest: /app/src"; exit 1; fi
+          ./mutate.sh restore
+      - name: "Mutation: the Gateway accepts routes from every namespace"
+        run: |
+          ./mutate.sh open-gateway
+          if ./verify.sh kind; then echo "::error::verify.sh passed with allowedRoutes from All"; exit 1; fi
+          ./mutate.sh restore
+      - name: "Mutation: kind nodes don't know the registry"
+        run: |
+          ./mutate.sh no-registry-mirror
+          if ./verify.sh kind; then echo "::error::verify.sh passed without hosts.toml"; exit 1; fi
+          ./mutate.sh restore
+      - name: Verify again
+        run: ./verify.sh
+
+      - name: Timings
+        if: always()
+        run: cat results/timings-*.txt >>"$GITHUB_STEP_SUMMARY" || true
+      - name: Logs
+        if: failure()
+        run: |
+          for c in kind-advent-day22 k3d-advent-day22; do
+            kubectl --context "$c" get pods -A -o wide || true
+            kubectl --context "$c" -n gateway get gateway,svc -o wide || true
+            kubectl --context "$c" -n dev get httproute -o yaml || true
+          done
+          tail -n 50 results/*.log || true
+      - name: Tear down
+        if: always()
+        run: ./setup.sh down
+
+  compare:
+    name: kind vs k3d, measured
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: kubectl
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          echo "$(curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256")  kubectl" | sha256sum -c -
+          sudo install -m 0755 kubectl /usr/local/bin/kubectl
+      - name: Compare
+        run: ./compare.sh
+      - name: Summary
+        if: always()
+        run: cat results/compare-*.md >>"$GITHUB_STEP_SUMMARY" || true
+
+  page:
+    name: The page's setup on kind and k3d
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: kubectl
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          echo "$(curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256")  kubectl" | sha256sum -c -
+          sudo install -m 0755 kubectl /usr/local/bin/kubectl
+      - name: Tools
+        run: ./tools.sh
+      - name: The page's scripts and configs
+        run: ./verify-page.sh
+      - name: Logs
+        if: failure()
+        run: tail -n 80 results/page*.log || true

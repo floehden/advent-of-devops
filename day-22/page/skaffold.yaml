@@ -1,0 +1,39 @@
+# skaffold.yaml
+apiVersion: skaffold/v4beta14
+kind: Config
+metadata:
+  name: local-dev
+
+build:
+  artifacts:
+  - image: myapp
+    docker:
+      dockerfile: Dockerfile
+    sync:
+      manual:
+      - src: "src/**/*.js"
+        dest: /app/src
+
+manifests:
+  rawYaml:
+  - k8s/*.yaml
+
+deploy:
+  kubectl: {}
+
+portForward:
+- resourceType: service
+  resourceName: myapp
+  namespace: demo
+  port: 80
+  localPort: 3000
+
+profiles:
+- name: debug
+  activation:
+  - command: debug
+  patches:
+  - op: add
+    path: /build/artifacts/0/docker/buildArgs
+    value:
+      NODE_ENV: development

@@ -1,0 +1,11 @@
+# NGINX Gateway Fabric creates one NGINX proxy (Deployment + Service) per Gateway. These values
+# shape that Service: a NodePort on 30080, which kind-config.yaml maps to 127.0.0.1:8080.
+# Note that the setting applies to every Gateway: a second Gateway would ask for the same NodePort.
+nginx:
+  service:
+    type: NodePort
+    # Cluster: the control-plane node forwards to the proxy pod wherever it runs.
+    externalTrafficPolicy: Cluster
+    nodePorts:
+      - port: 30080
+        listenerPort: 80

@@ -1,0 +1,48 @@
+# Skaffold: build app/ (dev target), push it to the local registry, deploy k8s/dev, and copy changed
+# files in app/src into the running pods instead of rebuilding.
+#
+#   skaffold dev --kube-context kind-advent-day22   # watch, sync, redeploy; Ctrl-C deletes it all
+#   skaffold run --kube-context k3d-advent-day22    # build and deploy once
+#
+# The image is pushed to localhost:5001 for both clusters. Without a default repo, Skaffold would
+# load images into kind with "kind load" and into k3d with "k3d image import" instead.
+apiVersion: skaffold/v4beta14
+kind: Config
+metadata:
+  name: day22-hello
+build:
+  local:
+    push: true
+    useBuildkit: true
+  artifacts:
+    - image: localhost:5001/hello
+      context: app
+      docker:
+        dockerfile: Dockerfile
+        target: dev
+      sync:
+        manual:
+          # Paths are relative to the context: src/message.js lands in /app/src/message.js.
+          - src: "src/**/*.js"
+            dest: .
+  tagPolicy:
+    inputDigest: {}
+manifests:
+  kustomize:
+    paths:
+      - k8s/dev
+deploy:
+  kubectl: {}
+  statusCheckDeadlineSeconds: 120
+profiles:
+  # The production image (no node --watch) and k8s/base (read-only root filesystem).
+  - name: prod
+    patches:
+      - op: replace
+        path: /build/artifacts/0/docker/target
+        value: prod
+      - op: remove
+        path: /build/artifacts/0/sync
+      - op: replace
+        path: /manifests/kustomize/paths/0
+        value: k8s/base

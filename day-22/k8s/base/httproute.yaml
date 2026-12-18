@@ -1,0 +1,21 @@
+# hello.local on the shared Gateway goes to the hello Service.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hello
+  namespace: dev
+spec:
+  parentRefs:
+    - name: dev-gateway
+      namespace: gateway
+      sectionName: http
+  hostnames:
+    - hello.local
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: hello
+          port: 80

@@ -1,0 +1,25 @@
+# The platform side: one shared Gateway in its own namespace. Apps bring their own HTTPRoutes,
+# and only namespaces labelled day22.dev/gateway-routes=allowed may attach them.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gateway
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: dev-gateway
+  namespace: gateway
+spec:
+  gatewayClassName: nginx
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: "*.local"
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              day22.dev/gateway-routes: allowed

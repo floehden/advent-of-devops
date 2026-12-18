@@ -1,0 +1,25 @@
+# Tilt: the same app, manifests (k8s/dev) and registry as skaffold.yaml, for comparison.
+#
+#   tilt up --context kind-advent-day22    # UI on http://localhost:10350, live update on save
+#   tilt ci --context k3d-advent-day22     # build, deploy, wait until healthy, exit
+#   tilt down --context ... --delete-namespaces   # delete what Tilt deployed, namespace included
+#
+# Tilt finds the registry in the local-registry-hosting ConfigMap that setup.sh writes, so no
+# registry is named here.
+
+k8s_yaml(kustomize('k8s/dev'))
+
+docker_build(
+    'localhost:5001/hello',
+    'app',
+    target='dev',
+    only=['package.json', 'src'],
+    # A change in app/src is copied into the running container; node --watch restarts the app.
+    # Any other change (Dockerfile, package.json) rebuilds the image.
+    live_update=[sync('app/src', '/app/src')],
+)
+
+k8s_resource(
+    'hello',
+    objects=['dev:namespace', 'hello:httproute', 'hello:upstreamsettingspolicy'],
+)

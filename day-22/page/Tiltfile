@@ -1,0 +1,17 @@
+# Tiltfile
+# Build Docker image
+docker_build('myapp', '.')
+
+# Deploy to Kubernetes
+k8s_yaml('k8s/deployment.yaml')
+
+# Port forward
+k8s_resource('myapp', port_forwards=3000)
+
+# Live update
+docker_build('myapp', '.',
+  live_update=[
+    sync('./src', '/app/src'),
+    run('npm install', trigger=['package.json']),
+  ]
+)

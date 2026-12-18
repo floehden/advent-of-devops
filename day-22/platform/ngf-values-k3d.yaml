@@ -1,0 +1,6 @@
+# k3d: the Gateway's proxy Service stays a LoadBalancer. k3s' ServiceLB (klipper-lb) answers it
+# on port 80 of every node, and k3d's load balancer maps 127.0.0.1:8081 to that port.
+nginx:
+  service:
+    type: LoadBalancer
+    externalTrafficPolicy: Cluster

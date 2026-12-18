@@ -1,0 +1,5 @@
+.bin/
+.mutated/
+results/*.log
+.state/
+results/timings-*.txt

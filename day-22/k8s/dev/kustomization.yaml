@@ -1,0 +1,14 @@
+# The dev loop: the same app, with one exception. Skaffold and Tilt copy changed files into
+# /app/src of the running container, so its root filesystem has to be writable.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target:
+      kind: Deployment
+      name: hello
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/securityContext/readOnlyRootFilesystem
+        value: false

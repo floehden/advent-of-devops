@@ -1,0 +1,10 @@
+# The app as it would run anywhere else: read-only root filesystem, non-root, probes, limits.
+# skaffold run -p prod deploys this with the prod image.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - service.yaml
+  - httproute.yaml
+  - upstream-policy.yaml

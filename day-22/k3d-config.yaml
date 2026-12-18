@@ -1,0 +1,36 @@
+# Day 22 cluster with k3d: k3s in Docker, one server and two agents, like kind-config.yaml.
+# setup.sh k3d creates it and connects the same local registry that the kind cluster uses.
+#
+# Differences from kind, on purpose kept visible here:
+# - Traffic: k3d puts a load balancer container (nginx) in front of the nodes. Host port 8081 goes
+#   to port 80 on the nodes, where k3s' built-in ServiceLB exposes every LoadBalancer Service.
+#   The Gateway's proxy Service is a LoadBalancer here, a NodePort on kind.
+# - k3s ships Traefik as an ingress controller. It would also claim port 80, so it is disabled.
+# - Registry: k3s reads registries.yaml instead of containerd's certs.d. The mirror below sends
+#   localhost:5001/* to the registry container, so the image names are the same as on kind.
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: advent-day22
+servers: 1
+agents: 2
+image: rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
+ports:
+  - port: 127.0.0.1:8081:80
+    nodeFilters:
+      - loadbalancer
+registries:
+  config: |
+    mirrors:
+      "localhost:5001":
+        endpoint:
+          - http://day22-registry:5000
+options:
+  k3s:
+    extraArgs:
+      - arg: --disable=traefik
+        nodeFilters:
+          - server:*
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: false

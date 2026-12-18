@@ -1,0 +1,27 @@
+# Day 22 cluster: one control plane, two workers, all on the node image that kind v0.33.0 was
+# released with. setup.sh creates it and then connects the local registry.
+#
+# - Port 30080 on the control-plane node is the NodePort of the Gateway's NGINX proxy. kind maps it
+#   to 127.0.0.1:8080, so the Gateway is reachable without root and without a free port 80.
+# - containerd reads per-registry settings from /etc/containerd/certs.d. setup.sh writes
+#   certs.d/localhost:5001/hosts.toml in every node, so "localhost:5001/hello" in a pod spec is
+#   pulled from the registry container (day22-registry) instead of from the node itself.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: advent-day22
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8080
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+  - role: worker
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+  - role: worker
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
