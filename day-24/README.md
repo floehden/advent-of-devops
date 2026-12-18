@@ -157,7 +157,7 @@ NetworkPolicy is enforced, a header is on a 404. That's what verify.sh is for.
 | NetworkPolicy | one policy for the app, DNS via `name: kube-system`, 5432 and 443 out | default deny plus three policies, DNS via `kubernetes.io/metadata.name` | the page's DNS rule matches nothing on a stock cluster |
 | Admin credential | not shown (`myapp-secrets`) | a 64-character token, generated, mounted as a file, checked at start | "no default credentials" includes the app's own |
 | Scans | a script that exits 0 | [scan.sh](scan.sh): six scanners, each with a threshold | see [Comparison](#comparison-with-the-reference-solution) |
-| AppArmor | – | not set | OrbStack's kernel has no AppArmor; the kubelet rejects pods that ask for it |
+| AppArmor | – | not set | neither OrbStack nor kind on the GitHub runner has it; the kubelet rejects pods that ask for it |
 
 ## Tools
 
@@ -266,6 +266,18 @@ On a MacBook (Apple silicon, OrbStack 29.8), `verify.sh` passes **67 of 67** in 
 After `restore`, 67 of 67 again. In `root-user` and `weak-token` the old pods keep serving; only
 the rollout check sees that the Deployment's pods don't run.
 
+**CI** ([run 50359224268](https://github.com/floehden/advent-of-devops/actions/runs/50359224268),
+GitHub runner, Ubuntu with kernel 7.0, all three jobs green; the cluster job took 23 minutes):
+
+- verify.sh **67 of 67**, scan.sh **12 of 12** with the same numbers as on the Mac (Trivy 41 and
+  0 findings, kubesec 16, testssl.sh A+ with score 96).
+- The mutations failed 1, 2, 9, 1, 1, 1 and 1 checks, the same as on the Mac. After `restore`,
+  67 of 67 again.
+- verify-page.sh **41 of 41**.
+- Four runs failed before that, each on something the Mac couldn't show: user namespaces in
+  kind on a host with DMI data (two runs, see below), and two directories that a container
+  running as another user couldn't use (see [My mistakes](#my-mistakes)).
+
 ### What the tests found
 
 - **Pod Security `restricted` admits root pods in their own user namespace.** With
@@ -289,7 +301,7 @@ the rollout check sees that the Deployment's pods don't run.
 
   | Image | Fixable HIGH/CRITICAL |
   |---|---|
-  | `nginxinc/nginx-unprivileged:1.29-alpine` (Day 23 uses it) | 77; the tag stopped at Alpine 3.23.4 |
+  | `nginxinc/nginx-unprivileged:1.29-alpine` (Day 23 used it; it's on Chainguard now too) | 77; the tag stopped at Alpine 3.23.4 |
   | `nginxinc/nginx-unprivileged:1.30.6-alpine` | 39 |
   | `nginxinc/nginx-unprivileged:1.31.7-alpine` | 33 |
   | Alpine 3.25 with Alpine's nginx 1.30.9 | 3, all busybox (CVE-2026-124747); the fixed package isn't published, even in edge, and nginx's package depends on busybox |
@@ -305,11 +317,19 @@ the rollout check sees that the Deployment's pods don't run.
 - **The add_header pitfall is real, and verify.sh sees it everywhere.** With the page's layout
   (headers in `http {}`, HSTS in `server {}`) seven of eight headers are gone on every HTTPS
   response: 9 checks failed, one per status code.
-- **No AppArmor on OrbStack.** Its kernel has no AppArmor, and the kubelet rejects pods that ask
-  for `appArmorProfile: RuntimeDefault` (status `AppArmor`, "AppArmor is not enabled on the
-  host"). My manifests leave it out; kubesec still advises it. The page's Deployment asks for it,
-  and its ReplicaSet then creates a new pod for each rejected one: 408 pods within about a
-  minute, for 3 replicas.
+- **kind breaks user namespaces on most Linux hosts.** On the GitHub runner no pod with
+  `hostUsers: false` started: `error mounting "sysfs" to rootfs at "/sys": operation not
+  permitted`. The kernel only mounts a new sysfs in a user namespace if nothing in the existing
+  one is covered, and kind mounts its own `product_name` and `product_uuid` over the files in
+  `/sys/devices/virtual/dmi/id` when the host has DMI data. An Azure VM has it, OrbStack's VM
+  doesn't, so it worked on the Mac. setup.sh now removes those two mounts after creating the
+  cluster; they only give each node a unique id for joining.
+- **No AppArmor in kind, on the Mac or on the runner.** The kubelet rejects pods that ask for
+  `appArmorProfile: RuntimeDefault` (status `AppArmor`, "AppArmor is not enabled on the host"),
+  on OrbStack, whose kernel has none, and also inside kind's nodes on the Ubuntu runner. My
+  manifests leave it out; kubesec still advises it. The page's Deployment asks for it, and its
+  ReplicaSet then creates a new pod for each rejected one: 408 pods within about a minute on the
+  Mac, 81 by the time verify-page.sh checked on the runner, for 3 replicas.
 - **kindnet enforces policies a moment after a pod is ready.** A new busybox pod resolved names
   in its first second under a policy that blocks DNS; 3 s later it was blocked. verify.sh and
   verify-page.sh now wait 5 s after a probe pod is ready.
@@ -338,8 +358,18 @@ the rollout check sees that the Deployment's pods don't run.
   - I assumed the page's hardened image would run, and wrote checks about what the app could do
     in it. It can't even read its own directory (see Comparison).
   - I tested the page's cookie limit with curl's default, HTTP/2, which gets no status code at all.
-  - I expected the page's pods to fail on the image pull; on OrbStack, AppArmor rejects them first.
+  - I expected the page's pods to fail on the image pull; AppArmor rejects them first.
   - My DNS check ran in the second before kindnet enforced the policy.
+- **The wrong guess first on CI.** When user namespaces failed on the runner, I first lifted
+  Ubuntu's AppArmor restriction on user namespaces (`kernel.apparmor_restrict_unprivileged_userns`),
+  the better-known cause. It changed nothing; the extra logs I added in the same run (the node's
+  `/sys` mounts) showed the real one.
+- **Directories only I could use, twice.** verify.sh's short-token check put the token in a
+  `mktemp -d` directory, mode 700. The app runs as uid 65532 and couldn't read it on Linux, so it
+  refused to start for the wrong reason ("cannot read"), and the check, which looks for the
+  length message, failed. In the next CI run testssl.sh, which runs as its own user, couldn't
+  write its report into `results/`. OrbStack's file sharing allowed both; the runner didn't.
+  Containers that run as another user need directories that user can use.
 - **Smaller ones:** nginx's compiled-in error log path is read-only (fixed with `-e /dev/stderr`);
   `/assets/` returned 403, which tells a scanner the directory exists (now 404); `trivy config`
   with several targets is a fatal error, not a warning.
@@ -379,9 +409,10 @@ doesn't have. Without that one line:
 - `kubectl apply` fails: the namespace `production` isn't created anywhere.
 - `automountServiceAccountToken: false`, and then a `kubernetes.io/service-account-token` Secret
   that holds a long-lived token for the same account.
-- No pod starts: on OrbStack AppArmor rejects them, and the ReplicaSet keeps replacing them; on a host with
-  AppArmor, `imagePullPolicy: Always` tries to pull `myapp:1.0.0` from Docker Hub. It would also
-  need the Secret `myapp-secrets`, which isn't shown.
+- No pod starts: the kubelet rejects them for AppArmor (on the Mac and on the runner), and the
+  ReplicaSet keeps replacing them. Behind that, `imagePullPolicy: Always` would try to pull
+  `myapp:1.0.0` from Docker Hub although it's on the node, and the Secret `myapp-secrets` isn't
+  shown; verify-page.sh checks the pull for hosts with AppArmor, but neither of mine got there.
 - The NetworkPolicy's DNS rule selects namespaces labelled `name: kube-system`. No namespace has
   that label unless someone adds it, so DNS is blocked; with the label, it works.
 - "Allow external HTTPS" uses `namespaceSelector: {}`, which means pods in any namespace, not
