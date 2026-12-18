@@ -142,7 +142,7 @@ recreated container with a new IP is lost. Since 1.27.3 open-source nginx can re
 | Names | `container_name` on every service | Compose's generated names; service names in DNS | `--scale` and a second copy of the stack |
 | Port | `8080:80` (all interfaces) | `127.0.0.1:${FRONTEND_PORT:-8080}:8080`, checked before start | not reachable from the network; a taken port gives a clear message instead of a half-started stack |
 | nginx upstream | `backend-api:3000` twice, resolved at startup | `backend:3000 resolve` with Docker's DNS server, `max_fails=0` | nginx starts without the backend, finds new replicas, and one 503 doesn't take the backend out for 10 s |
-| Images | `nginx:alpine`, `postgres:15-alpine`, `redis:7-alpine` | nginx-unprivileged 1.29.8, Postgres 18.7, Redis 8.12.2, Python 3.14.11, pinned by digest | current versions; nginx as non-root |
+| Images | `nginx:alpine`, `postgres:15-alpine`, `redis:7-alpine` | Chainguard nginx 1.31.11, Postgres 18.7, Redis 8.12.2, Python 3.14.11, pinned by digest | current versions; nginx as non-root and without known vulnerabilities (see below) |
 | Hardening | – | read-only root filesystem, all capabilities dropped and `no-new-privileges` for frontend, backend and worker | the three services that are ours |
 | Backend | not shown (`build: ./backend`, `NODE_ENV`, `python worker.py`) | a Python API and worker in [app/](app/), dependencies pinned with hashes | the page's compose file mixes Node.js and Python hints |
 | Test script | `sleep 10`, then checks that print ❌ but never fail | `docker compose up --wait`, [verify.sh](verify.sh) exits non-zero on any failed check | see [Comparison](#comparison-with-the-reference-solution) |
@@ -152,7 +152,7 @@ recreated container with a new IP is lost. Since 1.27.3 open-source nginx can re
 | Tool | Version | For |
 |---|---|---|
 | Docker Engine, Docker Compose | 29.8 (OrbStack), v5.5.0 | everything |
-| nginx (nginxinc/nginx-unprivileged) | 1.29.8 | frontend |
+| nginx (cgr.dev/chainguard/nginx, `latest-dev`) | 1.31.11 | frontend |
 | Python, psycopg, redis-py | 3.14.11, 3.3.10, 7.4.1 | backend and worker |
 | PostgreSQL, Redis | 18.7, 8.12.2 | database and queue |
 | netshoot | v0.17 | probes in verify.sh |
@@ -312,6 +312,16 @@ GitHub runner, Docker Engine 29.4.2, all three jobs green in 10 minutes):
   second project named after the temporary directory, which failed on the fixed container names
   and left three networks and two volumes behind. I removed them; verify-page.sh now sets
   `COMPOSE_PROJECT_NAME` so both mean the same stack, and cleans up after itself.
+- **An outdated nginx image.** I started with `nginxinc/nginx-unprivileged:1.29-alpine`. On Day 24
+  Trivy found 77 fixable HIGH/CRITICAL vulnerabilities in it: that tag had stopped getting
+  updates at Alpine 3.23.4, and even the newest tag, 1.31.7-alpine, had 33. The frontend now
+  uses Chainguard's nginx 1.31.11 with 0 findings. It's the `-dev` variant, because the health
+  check needs `wget`.
+- **A DNS check that a missing tool could pass.** verify.sh ran `getent hosts` inside each
+  service. Chainguard's nginx has no `getent`, so "the frontend doesn't resolve db" passed
+  without asking anything; only "the frontend resolves backend" failed. verify.sh now resolves
+  from a netshoot container in the service's network namespace, with the same Docker DNS
+  server, so the tool is always there.
 
 ### Comparison with the reference solution
 

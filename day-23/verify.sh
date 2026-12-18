@@ -114,7 +114,12 @@ job_round_trip() {
 check "app: a job goes frontend -> backend -> db + cache -> worker -> db and back" job_round_trip
 
 # --- dns --------------------------------------------------------------------------------------
-resolves() { dc exec -T "$1" getent hosts "$2" >/dev/null 2>&1; }
+# Resolve from inside the service's network namespace (same resolv.conf, same Docker DNS server),
+# with netshoot's getent: the frontend image has no getent, and a missing tool must not pass as
+# "doesn't resolve".
+resolves() {  # resolves SERVICE NAME
+  docker run --rm --network "container:$(dc ps -q "$1")" "$NETSHOOT" getent hosts "$2" >/dev/null 2>&1
+}
 check "dns: containers ask Docker's DNS server (127.0.0.11)" \
   grep -q '^nameserver 127.0.0.11' <<<"$(dc exec -T backend cat /etc/resolv.conf)"
 dns_row() {

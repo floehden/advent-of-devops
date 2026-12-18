@@ -48,7 +48,9 @@ volumes:
 
 services:
   frontend:
-    image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    # Chainguard's nginx (Wolfi, non-root, port 8080). The -dev variant, because the health check
+    # needs wget; nginx-unprivileged:1.29-alpine had 77 fixable HIGH/CRITICAL findings (Trivy).
+    image: cgr.dev/chainguard/nginx:latest-dev@sha256:dd3d76e0970f2d6758805cb8c4247732e39e0b289478a3f47f480a76deac8678
     <<: *hardening
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"
