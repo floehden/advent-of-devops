@@ -226,7 +226,7 @@ minute. Four further checks are reported as KNOWN on OrbStack (see below). setup
 | egress | app and data: no TCP to 1.1.1.1:443, no answer for example.com; edge: both (control) |
 | by IP | from app, the database is unreachable; from edge: KNOWN on OrbStack |
 | scaling | 3 replicas served in the first second after `--scale backend=3`; 0–1 of about 290 requests failed over 1 → 3 → 1 |
-| start order | nginx healthy while no backend exists (502 for `/api/`), the backend served 2–6 s after it starts, nothing reloaded |
+| start order | nginx healthy while no backend exists (502 for `/api/`), the backend served 2–6 s after it starts, nothing reloaded (`resolver_timeout 2s`, see below) |
 | conflicts | a taken port stops setup.sh before anything is created; a second copy on port 18081 runs next to the first |
 
 **Mutations** ([mutate.sh](mutate.sh)), each with verify.sh afterwards:
@@ -261,6 +261,15 @@ After `restore`, 53 of 53 again.
   four times in five, but faster (1 s). A drain on SIGTERM doesn't help: Docker keeps a stopping
   container in DNS until its process exits, so there's no window in which nginx could learn about
   it first. verify.sh allows 2 failed requests for 1 → 3 → 1.
+- **nginx waits 30 s for a DNS server that doesn't answer.** The first CI run failed 4 checks,
+  all of them "the backend isn't served" right after nginx had started without one. While no
+  backend exists, Docker's DNS server doesn't know the name and passes the question on to the
+  host's DNS servers. If they don't answer, nginx waits `resolver_timeout`, 30 s by default,
+  before it asks again. Reproduced in Docker-in-Docker with an upstream DNS server that doesn't
+  answer: the backend was served 30 s after it started, every time; with `resolver_timeout 2s`,
+  after 4 s. With a DNS server that answers, it was 2–3 s either way, which is why OrbStack and
+  a first Docker-in-Docker run didn't show it. That the runner's DNS servers don't answer is the
+  explanation that fits the 30 s; I didn't look at its DNS traffic.
 - **Docker's DNS keeps a stopping container until it exits.** Measured with a backend that kept
   serving for 4 s after SIGTERM: its A record stayed for those 4 s and disappeared with the exit.
 
@@ -278,6 +287,9 @@ After `restore`, 53 of 53 again.
 - **A drain that couldn't work.** I added "keep serving 4 s after SIGTERM" to the API before
   checking when Docker removes the DNS record. The measurement showed it removes it at exit, so
   the drain only delayed shutdown; it's gone again.
+- **Only testing with a DNS server that answers.** Locally the backend was always found within
+  seconds; the first CI run showed that this depended on DNS servers outside the stack. The
+  reproduction needed an upstream DNS server that doesn't answer, not a second engine.
 - **Guessing the page's messages.** My first verify-page.sh expected an error from
   `--scale backend=2` (Compose only warns and keeps one replica), a different text for the unset
   `DB_PASSWORD` warning, and a network count that other projects on the host inflated.
@@ -321,8 +333,8 @@ and the debugging order (name, IP, port, connection).
   isolates on Docker Engine and doesn't on OrbStack. Test it where it runs, from outside, with a
   control that proves the probe works.
 - **DNS is the service discovery, so DNS timing is the failure mode.** nginx resolving once,
-  nginx caching for 5 s, Docker removing a record at exit: every outage today was about when a
-  name changes, not whether it resolves.
+  nginx caching for 5 s, nginx waiting 30 s for an outside DNS server, Docker removing a record at
+  exit: every outage today was about when a name changes, not whether it resolves.
 - **Fixed names are conflicts waiting to happen.** `container_name`, fixed subnets, fixed host
   ports: each works once and breaks the second copy.
 - **A test script that can't fail isn't a test.** The page's script prints ❌ and exits 0, and
