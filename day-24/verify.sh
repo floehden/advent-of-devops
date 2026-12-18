@@ -51,6 +51,9 @@ out=$(docker run --rm day24-app:1 2>&1); rc=$?
 check "images: without a token file the app refuses to start" test "$rc" -ne 0 -a -n "$(grep 'admin token: cannot read' <<<"$out")"
 TOKDIR=$(mktemp -d)
 trap 'rm -rf "$TOKDIR"' EXIT
+# mktemp -d is mode 700; the app runs as uid 65532 and must be able to read the file, or it
+# fails on "cannot read" instead of the length (on Linux; OrbStack's file sharing let it read).
+chmod 755 "$TOKDIR"
 printf 'password123\n' >"$TOKDIR/admin-token"; chmod 644 "$TOKDIR/admin-token"
 out=$(docker run --rm -v "$TOKDIR:/run/secrets/app:ro" day24-app:1 2>&1); rc=$?
 check "images: with a short (default-style) token the app refuses to start" test "$rc" -ne 0 -a -n "$(grep 'at least 32 required' <<<"$out")"
