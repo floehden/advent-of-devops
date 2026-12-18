@@ -1,0 +1,138 @@
+# Day 24: a hardened app on kind, checked at runtime and by scanners.
+# - checks: app tests, shellcheck.
+# - e2e: setup, verify.sh, scan.sh, seven mutations that must fail verify.sh, verify.sh again.
+# - page: the page's own files.
+name: "Day 24: Harden a config"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-24/**"
+      - ".github/workflows/day-24-harden-config.yml"
+  pull_request:
+    paths:
+      - "day-24/**"
+      - ".github/workflows/day-24-harden-config.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KUBECTL_VERSION: "v1.37.3"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-24
+
+jobs:
+  checks:
+    name: App tests, scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: App tests
+        working-directory: day-24/app
+        run: npm test
+      - name: shellcheck
+        run: shellcheck -x tools.sh setup.sh verify.sh scan.sh mutate.sh verify-page.sh
+
+  e2e:
+    name: Cluster, runtime checks, scans, mutations
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: kubectl
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          echo "$(curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256")  kubectl" | sha256sum -c -
+          sudo install -m 0755 kubectl /usr/local/bin/kubectl
+      - name: Set up
+        run: ./setup.sh
+      - name: Verify
+        run: ./verify.sh
+      - name: Scan
+        run: ./scan.sh
+
+      # Each mutation must make verify.sh fail; mutate.sh restore repairs it.
+      - name: "Mutation: the app as root"
+        run: |
+          ./mutate.sh root-user
+          if ./verify.sh; then echo "::error::verify.sh passed with the app as root"; exit 1; fi
+          ./mutate.sh restore
+      - name: "Mutation: no non-root admission policy"
+        run: |
+          ./mutate.sh no-policy
+          if ./verify.sh; then echo "::error::verify.sh passed without the admission policy"; exit 1; fi
+          ./mutate.sh restore
+      - name: "Mutation: the page's header layout"
+        run: |
+          ./mutate.sh page-headers
+          if ./verify.sh; then echo "::error::verify.sh passed with headers only in http {}"; exit 1; fi
+          ./mutate.sh restore
+      - name: "Mutation: old TLS and weak ciphers"
+        run: |
+          ./mutate.sh weak-tls
+          if ./verify.sh; then echo "::error::verify.sh passed with TLS 1.0 and CBC ciphers"; exit 1; fi
+          ./mutate.sh restore
+      - name: "Mutation: no default deny"
+        run: |
+          ./mutate.sh open-network
+          if ./verify.sh; then echo "::error::verify.sh passed without NetworkPolicies"; exit 1; fi
+          ./mutate.sh restore
+      - name: "Mutation: a service account token"
+        run: |
+          ./mutate.sh sa-token
+          if ./verify.sh; then echo "::error::verify.sh passed with a service account token"; exit 1; fi
+          ./mutate.sh restore
+      - name: "Mutation: a default admin token"
+        run: |
+          ./mutate.sh weak-token
+          if ./verify.sh; then echo "::error::verify.sh passed with password123"; exit 1; fi
+          ./mutate.sh restore
+      - name: Verify again
+        run: ./verify.sh
+
+      - name: testssl.sh report
+        if: always()
+        run: |
+          jq -r '.[] | select(.severity != "OK" and .severity != "INFO") | "\(.severity) \(.id): \(.finding)"' results/testssl.json >>"$GITHUB_STEP_SUMMARY" || true
+      - name: Logs
+        if: failure()
+        run: |
+          kubectl --context kind-advent-day24 -n production get pods,deploy,netpol -o wide || true
+          kubectl --context kind-advent-day24 -n production get events --sort-by=.lastTimestamp | tail -30 || true
+      - name: Tear down
+        if: always()
+        run: ./setup.sh down
+
+  page:
+    name: The page's files
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: kubectl
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          echo "$(curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256")  kubectl" | sha256sum -c -
+          sudo install -m 0755 kubectl /usr/local/bin/kubectl
+      - name: kind
+        run: ./tools.sh
+      - name: The page's files
+        run: ./verify-page.sh

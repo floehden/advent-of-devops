@@ -1,0 +1,1 @@
+-- scaffolding: a file nobody should be able to list

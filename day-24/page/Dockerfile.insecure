@@ -1,0 +1,17 @@
+FROM ubuntu:latest
+
+# Running as root!
+USER root
+
+# Installing unnecessary packages
+RUN apt-get update && apt-get install -y \
+    curl wget vim sudo openssh-server
+
+# Default passwords
+RUN echo 'root:password123' | chpasswd
+
+# Exposing all ports
+EXPOSE 1-65535
+
+# No health check
+CMD ["/bin/bash"]

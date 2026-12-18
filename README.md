@@ -42,5 +42,5 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | 21 | [Create a Reusable Template Repo](https://devops-daily.com/advent-of-devops/day-21) | Automation | Intermediate | [day-21](day-21/) | ✅ |
 | 22 | [Run a Local Cluster](https://devops-daily.com/advent-of-devops/day-22) | Kubernetes | Beginner | [day-22](day-22/) | ✅ |
 | 23 | [Container Networking Puzzle](https://devops-daily.com/advent-of-devops/day-23) | Docker | Advanced | [day-23](day-23/) | ✅ |
-| 24 | [Harden a Config](https://devops-daily.com/advent-of-devops/day-24) | Security | Advanced | – | ⬜ |
+| 24 | [Harden a Config](https://devops-daily.com/advent-of-devops/day-24) | Security | Advanced | [day-24](day-24/) | 🚧 |
 | 25 | [Write Your DevOps Journey](https://devops-daily.com/advent-of-devops/day-25) | Career | Beginner | – | ⬜ |
