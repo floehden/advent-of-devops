@@ -40,7 +40,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | 19 | [Load Testing](https://devops-daily.com/advent-of-devops/day-19) | Performance | Intermediate | [day-19](day-19/) | ✅ |
 | 20 | [Secrets Management](https://devops-daily.com/advent-of-devops/day-20) | Security | Intermediate | [day-20](day-20/) | ✅ |
 | 21 | [Create a Reusable Template Repo](https://devops-daily.com/advent-of-devops/day-21) | Automation | Intermediate | [day-21](day-21/) | ✅ |
-| 22 | [Run a Local Cluster](https://devops-daily.com/advent-of-devops/day-22) | Kubernetes | Beginner | [day-22](day-22/) | 🚧 |
+| 22 | [Run a Local Cluster](https://devops-daily.com/advent-of-devops/day-22) | Kubernetes | Beginner | [day-22](day-22/) | ✅ |
 | 23 | [Container Networking Puzzle](https://devops-daily.com/advent-of-devops/day-23) | Docker | Advanced | – | ⬜ |
 | 24 | [Harden a Config](https://devops-daily.com/advent-of-devops/day-24) | Security | Advanced | – | ⬜ |
 | 25 | [Write Your DevOps Journey](https://devops-daily.com/advent-of-devops/day-25) | Career | Beginner | – | ⬜ |

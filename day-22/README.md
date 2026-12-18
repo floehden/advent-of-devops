@@ -290,14 +290,29 @@ in the moment node restarts in both replicas at once.
 System pods: kind runs etcd, kube-apiserver, kube-controller-manager and kube-scheduler as pods,
 plus kindnet and kube-proxy on every node; k3s runs all of that inside the k3s process and adds
 metrics-server, a ServiceLB pod per LoadBalancer Service and the Helm job for the Gateway API CRDs.
-So k3d's nodes are Ready in a bit more than half the time, but most of the lead is gone once the
-Gateway is up: on
-k3d, setup.sh waits for k3s' own Helm job to install the CRDs. In daily use the difference is
-smaller than the page's table ("Fast" vs "Fastest") suggests; the bigger differences are what
-each cluster brings, and the 3.5 times smaller node image.
+On the Mac, k3d's nodes are Ready in a bit more than half the time, but most of the lead is gone
+once the Gateway is up: on k3d, setup.sh waits for k3s' own Helm job to install the CRDs. On the
+GitHub runner (below), k3d stays about 40 s ahead to the end. Either way the bigger differences
+are what each cluster brings and the much smaller node image (Docker reports image sizes
+differently on OrbStack and on Linux, so compare the two columns, not the two machines).
 
 The full table is in [results/compare-darwin-arm64.md](results/compare-darwin-arm64.md); CI
 writes the same table for a GitHub runner into its job summary.
+
+**CI** ([run 50280975105](https://github.com/floehden/advent-of-devops/actions/runs/50280975105),
+GitHub runner, x86, 4 CPUs, all four jobs green in 18 minutes):
+
+- verify.sh **73 of 73** on both clusters. Syncs 1.7 s (Skaffold) and 0.8–0.9 s (Tilt), with 3–14
+  failed requests out of about 500–660; rebuilds 6.2–8.5 s.
+- The mutations: no UpstreamSettingsPolicy 6 checks failed (1265 of 1598 and 1301 of 1491
+  requests failed during the sync), the page's sync destination 2, routes from every namespace 1,
+  no registry config on the kind nodes 7. After `restore`, 73 of 73 again.
+- kind vs k3d on the runner: nodes Ready 52.4 s vs 22.9 s, Gateway Programmed 80.0 s vs 45.3 s,
+  app deployed 89.6 s vs 50.7 s, memory 1155 vs 1086 MiB, CPU at idle 16 % vs 9 %.
+- verify-page.sh 29 of 29 (no AirPlay on Linux, so one check fewer). On amd64 nodes, hello-app
+  runs natively. The pull error shows why the page's registry can't work: the node asks
+  `localhost:5000` itself and gets `dial tcp [::1]:5000: connect: connection refused`. The
+  health check's curl hung 137 s, as on the Mac.
 
 ### What the tests found
 
