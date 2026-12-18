@@ -1,0 +1,49 @@
+# isolated-services.yml
+networks:
+  public:
+    driver: bridge
+  private:
+    driver: bridge
+    internal: true  # No internet access
+  admin:
+    driver: bridge
+    internal: true
+
+services:
+  # Public facing service
+  web:
+    image: nginx:alpine
+    networks:
+      - public
+      - private
+    ports:
+      - "80:80"
+
+  # Internal API (no public access)
+  api:
+    build: ./api
+    networks:
+      - private
+      - admin
+    expose:
+      - "3000"
+
+  # Database (most restricted)
+  database:
+    image: postgres:15
+    networks:
+      - admin
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+  # Admin tool (can access database)
+  adminer:
+    image: adminer
+    networks:
+      - admin
+      - public
+    ports:
+      - "8080:8080"
+
+volumes:
+  db-data:

@@ -1,0 +1,4 @@
+.state/
+compose.override.yaml
+results/*.log
+__pycache__/

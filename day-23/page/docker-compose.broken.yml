@@ -1,0 +1,33 @@
+services:
+  # Frontend - web server
+  frontend:
+    image: nginx:alpine
+    ports:
+      - "80:80"  # Port conflict!
+    volumes:
+      - ./frontend:/usr/share/nginx/html
+
+  # Backend API
+  backend:
+    build: ./backend
+    environment:
+      - DATABASE_URL=postgresql://db:5432/mydb  # Wrong hostname!
+      - REDIS_URL=redis://cache:6379
+
+  # Database
+  database:  # Service name doesn't match!
+    image: postgres:15
+    environment:
+      - POSTGRES_DB=mydb
+      - POSTGRES_PASSWORD=secret
+
+  # Cache
+  redis:  # Service name doesn't match!
+    image: redis:alpine
+
+  # Worker
+  worker:
+    build: ./backend
+    command: python worker.py
+    depends_on:
+      - backend  # Wrong dependency!

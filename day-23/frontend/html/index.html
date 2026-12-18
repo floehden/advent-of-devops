@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Day 23: container networking</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+    pre { background: #f4f4f4; padding: 1rem; overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <h1>Day 23: container networking</h1>
+  <p>frontend &rarr; backend &rarr; db and cache &larr; worker</p>
+  <pre id="health">checking /api/health ...</pre>
+  <form id="job">
+    <input id="text" value="hello from the browser" size="30">
+    <button>Queue a job</button>
+  </form>
+  <pre id="result"></pre>
+  <script>
+    fetch('/api/health').then(r => r.json()).then(j => {
+      document.getElementById('health').textContent = JSON.stringify(j, null, 2);
+    });
+    document.getElementById('job').addEventListener('submit', async e => {
+      e.preventDefault();
+      const out = document.getElementById('result');
+      const r = await fetch('/api/jobs', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({text: document.getElementById('text').value})
+      });
+      const {id} = await r.json();
+      for (let i = 0; i < 20; i++) {
+        const job = await (await fetch('/api/jobs/' + id)).json();
+        out.textContent = JSON.stringify(job, null, 2);
+        if (job.status === 'done') break;
+        await new Promise(ok => setTimeout(ok, 250));
+      }
+    });
+  </script>
+</body>
+</html>

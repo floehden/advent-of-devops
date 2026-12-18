@@ -1,0 +1,6 @@
+services:
+  monitoring:
+    image: prom/prometheus
+    network_mode: "host"  # Use host's network stack
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml

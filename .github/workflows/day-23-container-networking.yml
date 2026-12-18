@@ -1,0 +1,118 @@
+# Day 23: five services on three Docker networks, checked on a stock Docker Engine.
+# - checks: shellcheck, Python syntax, the compose file, Trivy config scan.
+# - e2e: setup, verify.sh, five mutations that must fail it, verify.sh again.
+# - page: the page's own compose files and scripts.
+name: "Day 23: Container networking"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "day-23/**"
+      - ".github/workflows/day-23-container-networking.yml"
+  pull_request:
+    paths:
+      - "day-23/**"
+      - ".github/workflows/day-23-container-networking.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TRIVY_VERSION: "v0.77.0"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: day-23
+
+jobs:
+  checks:
+    name: Scripts, Python, compose file, security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: shellcheck -x setup.sh verify.sh verify-page.sh mutate.sh
+      - name: Python syntax
+        run: python3 -m py_compile app/src/*.py page-app/backend/*.py
+      - name: compose.yaml is valid
+        run: |
+          mkdir -p .state && echo placeholder >.state/db_password
+          docker compose config --quiet
+      - name: Trivy (fails on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: day-23
+          skip-dirs: day-23/page,day-23/page-app
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  e2e:
+    name: Stack, isolation, mutations
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Docker
+        run: |
+          docker version --format 'engine {{.Server.Version}}'
+          docker compose version
+      - name: Set up
+        run: ./setup.sh
+      - name: Verify
+        run: ./verify.sh
+
+      # Each mutation must make verify.sh fail; mutate.sh restore repairs it.
+      - name: "Mutation: the database on the frontend's network"
+        run: |
+          ./mutate.sh db-on-app
+          if ./verify.sh; then echo "::error::verify.sh passed with the database on the app network"; exit 1; fi
+      - name: "Mutation: the data network with internet access"
+        run: |
+          ./mutate.sh data-external
+          if ./verify.sh; then echo "::error::verify.sh passed with data not internal"; exit 1; fi
+      - name: "Mutation: the database published on the host"
+        run: |
+          ./mutate.sh publish-db
+          if ./verify.sh; then echo "::error::verify.sh passed with 5432 published"; exit 1; fi
+      - name: "Mutation: the page's nginx upstream"
+        run: |
+          ./mutate.sh page-upstream
+          if ./verify.sh; then echo "::error::verify.sh passed with an upstream resolved once"; exit 1; fi
+      - name: "Mutation: a fixed container_name"
+        run: |
+          ./mutate.sh container-name
+          if ./verify.sh; then echo "::error::verify.sh passed with container_name"; exit 1; fi
+      - name: Restore
+        run: ./mutate.sh restore
+      - name: Verify again
+        run: ./verify.sh
+
+      - name: Logs
+        if: failure()
+        run: |
+          docker compose ps -a || true
+          docker compose logs --tail 40 || true
+      - name: Tear down
+        if: always()
+        run: ./setup.sh down
+
+  page:
+    name: The page's compose files and scripts
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: The page's files
+        run: ./verify-page.sh

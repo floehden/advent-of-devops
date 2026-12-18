@@ -1,0 +1,8 @@
+services:
+  app:
+    image: myapp
+    container_name: main-app
+
+  sidecar:
+    image: logging-agent
+    network_mode: "container:main-app"  # Share app's network

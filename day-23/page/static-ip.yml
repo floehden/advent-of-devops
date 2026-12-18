@@ -1,0 +1,13 @@
+services:
+  backend:
+    image: myapp
+    networks:
+      backend-net:
+        ipv4_address: 172.20.0.10
+
+networks:
+  backend-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
