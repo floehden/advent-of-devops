@@ -89,6 +89,17 @@ wait_code() { # code timeout
   for _ in $(seq 1 "$2"); do [ "$(code)" = "$1" ] && return 0; sleep 1; done
   return 1
 }
+# The rollout is done and NGINX sends requests to both replicas: a Deployment can be ready before
+# the Gateway's upstream list has caught up.
+settled() {
+  local _
+  k -n dev rollout status deploy/hello --timeout=120s >/dev/null 2>&1 || return 1
+  for _ in $(seq 1 30); do
+    [ "$(serving_pods 20 | wc -l | tr -d ' ')" = 2 ] && return 0
+    sleep 1
+  done
+  return 1
+}
 ready_pods() { k -n dev get pods -l app=hello -o jsonpath='{range .items[?(@.status.phase=="Running")]}{.metadata.name}{"\n"}{end}' | sort; }
 wait_log() { # file text timeout
   local _
@@ -243,7 +254,7 @@ skaffold_checks() {
   check "$C gateway: hello.local answers 200 on 127.0.0.1:$PORT" wait_code 200 30
   check "$C gateway: the answer is the app's" grep -q '^Hello from Day 22' <<<"$(get)"
   check "$C gateway: other.local gets 404 (no route)" test "$(code / other.local)" = 404
-  check "$C gateway: both replicas serve" test "$(serving_pods 20 | wc -l | tr -d ' ')" = 2
+  check "$C gateway: both replicas serve" settled
   check "$C gateway: a route from a namespace without the label is refused" foreign_route_refused
 
   info "$C: skaffold dev"
@@ -252,7 +263,7 @@ skaffold_checks() {
   pid=$!
   BG+=("$pid")
   # Measure only once skaffold watches the files and the app answers.
-  if wait_log "$log" 'Watching for changes' 180 && wait_serve 'Hello from Day 22' 60 >/dev/null; then
+  if wait_log "$log" 'Watching for changes' 180 && wait_serve 'Hello from Day 22' 60 >/dev/null && settled; then
     measure_sync skaffold
     measure_rebuild skaffold
   else
@@ -302,7 +313,7 @@ tilt_checks() {
   pid=$!
   BG+=("$pid")
   # Tilt prints DONE IN after its first build and deploy; the file watcher runs from then on.
-  if wait_log "$log" 'DONE IN' 180 && wait_serve 'Hello from Day 22' 120 >/dev/null; then
+  if wait_log "$log" 'DONE IN' 180 && wait_serve 'Hello from Day 22' 120 >/dev/null && settled; then
     measure_sync tilt
     measure_rebuild tilt
   else

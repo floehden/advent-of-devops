@@ -361,6 +361,10 @@ GitHub runner, x86, 4 CPUs, all four jobs green in 18 minutes):
 - **Sourcing a script to test one function.** To try a function from compare.sh I sourced the
   whole script, which started building a cluster; I stopped it and deleted the cluster. The
   function is now tested on its own, with sample data.
+- **Checking right after a deploy.** The second CI run failed "both replicas serve" once and
+  "synced without new pods" once: a Deployment can be ready before NGINX's upstream list has
+  both pods, and `tilt up` can still be rolling out when the app first answers. verify.sh now
+  waits for `rollout status` and for both replicas to answer before it checks or measures.
 - **`set -e` and a command substitution.** setup.sh waited for k3s' CRDs with
   `have=$(kubectl get crd ...)`; while the CRD didn't exist yet, the failed assignment ended the
   script without a message.
