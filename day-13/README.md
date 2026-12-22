@@ -186,7 +186,7 @@ resource, with the reason, so the decision is visible in review.
 | npm audit | npm 11 | advisories for the lock file |
 | OpenTofu | 1.13.11 | `validate`, and `test` with a mocked AWS provider |
 | kubeconform | 0.8.0 | manifests valid for Kubernetes 1.37 |
-| Node.js | 26.15.0 (Alpine 3.25) | the fixed image |
+| Node.js | 26.15.1 (Alpine 3.25) | the fixed image |
 | shellcheck | 0.12.0 local, 0.11.0 CI | the scripts |
 
 ## How to verify
@@ -266,6 +266,8 @@ and sends the fixed code's SARIF files to GitHub code scanning.
   [Experiments](#experiments)): all 22 HIGH findings of `node:26-alpine` are in npm's own bundled
   dependencies, and the app doesn't need npm at runtime. Pinned by version and digest; the `FROM`
   is written out twice instead of an `ARG`, because Checkov can't read the tag through `${ARG}`.
+  Since 21 December the runtime stage also runs `apk upgrade`: Alpine's fixes reach its package
+  repository days before the image is rebuilt (see [Results](#results)).
 - **UID 10001, numeric.** Kubernetes' `runAsNonRoot` can only verify a numeric user (Day 8), and
   above 10000 it can't collide with a user on the host.
 - **Two vulnerability scanners.** Grype sees the Node.js binary and unfixed Alpine CVEs, Trivy has
@@ -297,7 +299,7 @@ and sends the fixed code's SARIF files to GitHub code scanning.
 
 | Step | Tool | Findings | Gate | Result |
 |---|---|---|---|---|
-| image | Trivy | C0 H0 M0 L0; 0 HIGH with a fix; OS: alpine 3.25.0 | no CRITICAL, no fixable HIGH | ✅ pass |
+| image | Trivy | C0 H0 M0 L0; 0 HIGH with a fix; OS: alpine 3.25.1 | no CRITICAL, no fixable HIGH | ✅ pass |
 | image | Trivy config | 0 HIGH/CRITICAL in the image config (ENV, USER) and files | none | ✅ pass |
 | image | Grype | C0 H9 M0 L0; 9 HIGH without a fix | no CRITICAL | ✅ pass |
 | deps | npm audit | C0 H0 M0 L0 | no high/critical | ✅ pass |
@@ -406,6 +408,15 @@ scanning shows no open alerts for the fixed code. It took three runs: the first 
 for the documented Checkov skips; the third closed them as fixed (see
 [What the tools found](#what-the-tools-found)).
 
+**The weekly scan, 21 December** ([run 50805284573](https://github.com/floehden/advent-of-devops/actions/runs/50805284573)):
+failed, as the gate is meant to. Trivy found CVE-2026-124747 (HIGH) in busybox, busybox-binsh and
+ssl_client 1.38.0-r9, fixed in 1.38.0-r12. The fix was already in Alpine's repository (r13), but
+no image had it yet: not the pinned `node:26.15.0-alpine3.25`, not the newer
+`node:26.15.1-alpine3.25`, not `alpine:3.25` itself. The fix: the newer base, pinned by digest, and
+`apk upgrade --no-cache` in the runtime stage. Afterwards Trivy and Grype find 0 vulnerabilities,
+and `test.sh` passes 43 of 43. The page's Dockerfile had `apk upgrade` from the start; I had
+dropped it for a fully pinned build, and the pin alone can't take a fix the image doesn't have.
+
 ### Experiments
 
 | Experiment | Result |
@@ -511,7 +522,7 @@ Dockerfile and Kubernetes results are written to files and never read, and Check
 
 | | Reference | Mine |
 |---|---|---|
-| Base | `node:24-alpine`, tag only, `apk upgrade` at build time | `node:26.15.0-alpine3.25` pinned by digest |
+| Base | `node:24-alpine`, tag only, `apk upgrade` at build time | `node:26.15.1-alpine3.25` pinned by digest, `apk upgrade` at build time since a weekly scan found a fix the image didn't have yet |
 | npm in the image | kept: **22 HIGH** (all in npm's bundled packages), passes the CRITICAL-only gate | removed: 0 |
 | `RUN npm audit fix` | with the page's app (express 4.17.1): **the build fails** (exit 1, 5 high it can't fix without `--force`). With fixed dependencies it works, but changes the lock file at build time, so the image isn't what was tested | dependencies fixed in the lock file, `npm ci` from it |
 | `npm ci --only=production` | works, with `npm warn config only Use --omit=dev` | `--omit=dev --ignore-scripts` |
@@ -562,7 +573,10 @@ app and a health check that can't pass, Terraform that doesn't validate, and a s
   scanners and three secret detectors aren't redundancy; each one covers a different gap.
 - **Gate on what can be fixed.** "No HIGH" fails on busybox CVEs nobody can fix today, and a gate
   that can't pass gets disabled. "No fixable HIGH", plus a weekly scan, fails the moment a fix
-  ships.
+  ships. On 21 December it did, for busybox.
+- **A pinned digest can't take a fix the image doesn't have.** Alpine's package repository had the
+  busybox fix days before any image did. Pin the base, and still upgrade the OS packages at build
+  time.
 - **Most findings come from what you don't need.** npm in the runtime image: 22 HIGH. lodash for
   one `merge`: 2 HIGH. A Terraform directory in the image: everything in it. Removing beats
   patching.
