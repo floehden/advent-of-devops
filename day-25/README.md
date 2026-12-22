@@ -40,7 +40,7 @@ Document your DevOps learning journey and share it with the community.
 
 - [ ] Article published on Dev.to, DevDojo, or devops-daily: not on these platforms, on purpose.
   [The post](../blog/2026-12-25-advent-of-devops-looking-back.md) goes to Medium only, like
-  parts 1–3; see [Where our setup differs](#where-our-setup-differs-from-the-page)
+  parts 1–3 ([on Medium](https://medium.com/@florian.loehden/38745c1d534d), from December 25); see [Where our setup differs](#where-our-setup-differs-from-the-page)
 - [x] GitHub repositories organized and documented: one repository since Day 1, one folder and
   README per day, checked by [verify.py](verify.py)
 - [x] Journey reflection written: the post, plus the "Learnings" and "My mistakes" of each day
@@ -147,9 +147,9 @@ tree.
 
 ### Results
 
-On a MacBook: `verify.py` passes **17 of 17** in under a second, one of
-them KNOWN: Day 25 itself is 🚧 until it's marked done. With `--online`, **18 of 18** in about
-9 s, two KNOWN. `mutate.sh` catches **10 of 10** in about 6 s. The same on Linux with Python 3.12
+On a MacBook: `verify.py` passes **all 18 checks** in under a second. While Day 25 was still 🚧,
+17 passed and one was KNOWN. With `--online`, **19 passed and 1 KNOWN** (the 5 Medium links,
+checked by hand) in about 9 s. `mutate.sh` catches **10 of 10** in about 6 s. The same on Linux with Python 3.12
 (a `python:3.12-slim` container, the runner's Python version).
 
 | What | Checked |
@@ -158,7 +158,7 @@ them KNOWN: Day 25 itself is 🚧 until it's marked done. With `--online`, **18 
 | day READMEs | 25, each with the five core sections and a link to its challenge |
 | workflows | 126 trigger paths and working directories exist; 21 of 25 days have a CI workflow (Days 1, 2, 5 and 6 were verified locally) |
 | links | 34 Markdown files of ours: 473 relative links, 64 anchors, 12 full links into the repository |
-| external links | 248 unique URLs: 244 answer 200, 4 on Medium checked by hand |
+| external links | 251 unique URLs: 246 answer 200, 5 on Medium checked by hand |
 | published text | no placeholders; every blog post has the AI note; the newest post has only full URLs and the page's checklist |
 
 | Mutation | Fails |
@@ -175,6 +175,15 @@ them KNOWN: Day 25 itself is 🚧 until it's marked done. With `--online`, **18 
 | `relative-in-post`: `[day-24](../day-24/)` in the newest post | full URLs |
 
 Each fails exactly that one check, and nothing else.
+
+**On CI** (GitHub's `ubuntu-24.04` runner, Python 3.12.3): run
+[51069034758](https://github.com/floehden/advent-of-devops/actions/runs/51069034758) for the first
+Day 25 commit passed 17 checks with 1 KNOWN (Day 25 was still 🚧) and caught 10 of 10 mutations,
+with the same counts as on the Mac. The runs for the Medium-only change
+([51070002751](https://github.com/floehden/advent-of-devops/actions/runs/51070002751)) and for
+the list that replaced the article's table
+([51095737393](https://github.com/floehden/advent-of-devops/actions/runs/51095737393)) passed too.
+The online link check runs only on the weekly schedule and by hand, so CI hasn't run it yet.
 
 **The calendar in numbers** (also in the article): 25 days, 24 of them with code; 22 workflows
 before today; 100 CI runs, 22 of them failed; 88 commits before Day 25; about 85,000 words of
