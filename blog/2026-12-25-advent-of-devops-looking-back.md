@@ -223,9 +223,8 @@ Linux runner. The same YAML is not the same system.
   A small sandbox account with a budget alarm would close that gap for Days 17, 18 and 20.
 - **Keep the scans running.** The weekly scan on Day 13 already proved its worth after the
   calendar ended.
-- **Give back to the calendar.** The challenge pages are open source. The bugs I found in the
-  reference solutions are documented, with reproductions, in each day's README, and they could
-  help the next participants.
+- **Leave the notes where others can find them.** The bugs I found in the reference solutions are
+  documented, with reproductions, in each day's README, for whoever does the calendar next.
 
 ## Thanks
 

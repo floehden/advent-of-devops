@@ -38,8 +38,8 @@ Document your DevOps learning journey and share it with the community.
 
 ### Targets
 
-- [ ] Article published on Dev.to, DevDojo, or devops-daily: written
-  ([the post](../blog/2026-12-25-advent-of-devops-looking-back.md)), to be published on Medium like
+- [ ] Article published on Dev.to, DevDojo, or devops-daily: not on these platforms, on purpose.
+  [The post](../blog/2026-12-25-advent-of-devops-looking-back.md) goes to Medium only, like
   parts 1–3; see [Where our setup differs](#where-our-setup-differs-from-the-page)
 - [x] GitHub repositories organized and documented: one repository since Day 1, one folder and
   README per day, checked by [verify.py](verify.py)
@@ -78,32 +78,16 @@ The blog posts are written for readers on Medium, who see only the text. That de
 things: full URLs instead of relative links (relative links break on Medium), one headline number
 per day instead of a results table, and the lessons before the details.
 
-### Publishing in more than one place
-
-Dev.to (the page's first suggestion) can import or cross-post an article that's already published
-elsewhere. Its front matter has a `canonical_url`, which tells search engines which copy is the
-original, so the two copies don't compete:
-
-```yaml
----
-title: "Advent of DevOps 2026: 25 Days, Looking Back"
-published: false
-tags: devops, learning, kubernetes, docker
-canonical_url: <the Medium URL, once it's published>
-series: Advent of DevOps 2026
----
-```
-
 ## Where our setup differs from the page
 
 | | Page | Mine | Why |
 |---|---|---|---|
-| Where to publish | Dev.to, DevDojo, or a pull request to devops-daily | Medium, as part 4 of the series; Dev.to as a cross-post with `canonical_url` is ready but not done | parts 1–3 are on Medium already |
+| Where to publish | Dev.to, DevDojo, or a pull request to devops-daily | Medium only, as part 4 of the series | parts 1–3 are on Medium; one place to publish and to answer comments |
 | Repository | create one at the end and copy the projects into it | one repository since Day 1 | nothing to move |
 | The repository's README | a template: skills list, links per day, "Connect" placeholders | the existing overview, day table and Blog list, now checked | the template lists Jenkins and CloudFormation, neither of which appears in any of my 24 solutions |
 | Social media | Twitter/X, tag @thedevopsdaily | LinkedIn | where I've posted every day |
 | Validation | a checklist to tick by hand | [verify.py](verify.py), [mutate.sh](mutate.sh), CI on every Markdown change and weekly for external links | links rot without a commit |
-| Giving back | a story as a pull request to devops-daily | proposed: report the bugs found in the reference solutions; each README documents them with a reproduction | more useful to the next participants than another story; not done yet, it's public and needs a decision |
+| Giving back | a story as a pull request to devops-daily | the posts on Medium, and each day's README, which documents the bugs found in the reference solutions with a reproduction | Medium only, as above |
 
 ## Tools
 
@@ -263,5 +247,4 @@ day, means filling them in and checking the result:
 
 - [Advent of DevOps, Day 25](https://devops-daily.com/advent-of-devops/day-25)
 - [DevOps Daily on GitHub](https://github.com/The-DevOps-Daily/devops-daily): the challenge pages are in `content/advent-of-devops/`
-- [DEV Community: the editor guide](https://dev.to/p/editor_guide) (front matter, `canonical_url`, series)
 - [GitHub Docs: Basic writing and formatting syntax](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax) (section links)
