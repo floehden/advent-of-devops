@@ -1,6 +1,6 @@
 # Advent of DevOps 2026: 25 Days, Looking Back
 
-*December 25, 2026 · Days 21–25 and the whole calendar · [Code and notes for every day](https://github.com/floehden/advent-of-devops) · [Part 1: Days 1–7](https://medium.com/@florian.loehden/f8f5f9d06e4f) · [Part 2: Days 8–12](https://medium.com/@florian.loehden/9365cb2ab704) · [Part 3: Days 13–20](https://medium.com/@florian.loehden/aac350cd70f1)*
+*December 25, 2026 · Days 21–25 and the whole calendar · [Code and notes for every day](https://github.com/floehden/advent-of-devops) · [Part 1: Days 1–7](https://medium.com/@florian.loehden/f8f5f9d06e4f) · [Part 2: Days 8–12](https://medium.com/@florian.loehden/9365cb2ab704) · [Part 3: Days 13–20](https://medium.com/@florian.loehden/aac350cd70f1) · [Also on Medium](https://medium.com/@florian.loehden/38745c1d534d)*
 
 The last door of [Advent of DevOps](https://devops-daily.com/advent-of-devops) by DevOps Daily
 doesn't ask for another cluster. Day 25 asks you to look back: write down what you learned, tidy
@@ -42,12 +42,16 @@ good to be true. That's where the learning was, for both of us.
 
 ## The last stretch: Days 21–24
 
-| Day | Challenge | Topic | Headline result |
-|---|---|---|---|
-| 21 | [Create a Reusable Template Repo](https://github.com/floehden/advent-of-devops/tree/main/day-21) | Automation | published as a real template; the first real release found a bug every local check had missed |
-| 22 | [Run a Local Cluster](https://github.com/floehden/advent-of-devops/tree/main/day-22) | Kubernetes | the same dev loop on kind and k3d, 73 checks on both; a one-second file sync took the app offline for 10 s |
-| 23 | [Container Networking Puzzle](https://github.com/floehden/advent-of-devops/tree/main/day-23) | Docker | my Mac's Docker didn't isolate networks from each other; a stock Docker Engine did |
-| 24 | [Harden a Config](https://github.com/floehden/advent-of-devops/tree/main/day-24) | Security | 67 runtime checks, TLS grade A+; Kubernetes' strictest Pod Security level admitted root pods |
+- **Day 21, [Create a Reusable Template Repo](https://github.com/floehden/advent-of-devops/tree/main/day-21)** (automation):
+  published as a real template; the first real release found a bug every local check had missed.
+- **Day 22, [Run a Local Cluster](https://github.com/floehden/advent-of-devops/tree/main/day-22)** (Kubernetes):
+  the same dev loop on kind and k3d, 73 checks on both; a one-second file sync took the app offline
+  for 10 seconds.
+- **Day 23, [Container Networking Puzzle](https://github.com/floehden/advent-of-devops/tree/main/day-23)** (Docker):
+  my Mac's Docker didn't isolate networks from each other; a stock Docker Engine did.
+- **Day 24, [Harden a Config](https://github.com/floehden/advent-of-devops/tree/main/day-24)** (security):
+  67 runtime checks and a TLS grade of A+; Kubernetes' strictest Pod Security level admitted root
+  pods.
 
 ### Day 21: A reusable template repository
 

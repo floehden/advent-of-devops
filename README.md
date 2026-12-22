@@ -24,6 +24,8 @@ section, on every change and weekly.
   why the calendar is a great way to learn many DevOps tools, and what Days 8–12 taught me ([on Medium](https://medium.com/@florian.loehden/9365cb2ab704))
 - [Security, Scaling and the Cloud, Days 13–20](blog/2026-12-20-advent-of-devops-days-13-to-20.md):
   eight days from security scans to secrets rotation, and five lessons that came up more than once ([on Medium](https://medium.com/@florian.loehden/aac350cd70f1))
+- [25 Days, Looking Back](blog/2026-12-25-advent-of-devops-looking-back.md):
+  Days 21–25, the calendar in numbers, and what I'd do differently ([on Medium](https://medium.com/@florian.loehden/38745c1d534d))
 
 ## Days
 
