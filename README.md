@@ -4,6 +4,18 @@ My solutions for [Advent of DevOps 2026](https://devops-daily.com/advent-of-devo
 25 hands-on DevOps challenges, one per day from December 1 to 25. Each day has its own folder
 (`day-01`, `day-02`, …) with a README covering the task, the concepts behind it, and my solution.
 
+## How each day is organized
+
+Every README has the same core: the challenge, the key concepts, how to verify, my solution and
+resources. Under "My solution", most days also have the measured results, what the tests found,
+my mistakes, a comparison with the page's reference solution, and learnings.
+
+Most days have a `verify.sh` (or `test.sh`) that checks what a user would experience, and a
+workflow in [.github/workflows](.github/workflows/) that runs it on GitHub's Linux runners. From
+Day 11 on, most days also have mutation tests: they break the solution on purpose and check that
+the verification fails. [Day 25](day-25/) checks the repository itself: every link, anchor and
+section, on every change and weekly.
+
 ## Blog
 
 - [What the first seven days taught me](blog/2026-12-07-advent-of-devops-first-quarter.md):
@@ -43,4 +55,4 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | 22 | [Run a Local Cluster](https://devops-daily.com/advent-of-devops/day-22) | Kubernetes | Beginner | [day-22](day-22/) | ✅ |
 | 23 | [Container Networking Puzzle](https://devops-daily.com/advent-of-devops/day-23) | Docker | Advanced | [day-23](day-23/) | ✅ |
 | 24 | [Harden a Config](https://devops-daily.com/advent-of-devops/day-24) | Security | Advanced | [day-24](day-24/) | ✅ |
-| 25 | [Write Your DevOps Journey](https://devops-daily.com/advent-of-devops/day-25) | Career | Beginner | – | ⬜ |
+| 25 | [Write Your DevOps Journey](https://devops-daily.com/advent-of-devops/day-25) | Career | Beginner | [day-25](day-25/) | 🚧 |

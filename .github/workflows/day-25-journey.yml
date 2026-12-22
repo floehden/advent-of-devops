@@ -1,0 +1,49 @@
+# Day 25: the repository stays organized and its links keep working.
+# On every change to Markdown or the workflows: structure, relative links, anchors, placeholders,
+# and the mutations. Weekly and on demand: every external link too, because links rot without a
+# commit (Day 13's weekly scan showed the same for vulnerabilities).
+name: "Day 25: Repository and links"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**.md"
+      - ".github/workflows/**"
+      - "day-25/**"
+  pull_request:
+    paths:
+      - "**.md"
+      - ".github/workflows/**"
+      - "day-25/**"
+  schedule:
+    - cron: "41 5 * * 1" # Mondays 05:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: day-25-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Structure, links and mutations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Versions
+        run: python3 --version && git --version && rsync --version | head -1
+      - name: shellcheck
+        run: shellcheck day-25/mutate.sh
+      - name: verify.py
+        run: python3 -I day-25/verify.py
+      - name: mutate.sh
+        run: ./day-25/mutate.sh
+      - name: External links (weekly and on demand)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: python3 -I day-25/verify.py --online

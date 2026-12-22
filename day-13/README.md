@@ -590,7 +590,7 @@ app and a health check that can't pass, Terraform that doesn't validate, and a s
 - [Trivy: scanners and targets](https://trivy.dev/latest/docs/)
 - [Trivy: image config scanning](https://trivy.dev/latest/docs/target/container_image/#container-image-metadata)
 - [Grype](https://github.com/anchore/grype)
-- [Checkov: suppressing and skipping policies](https://www.checkov.io/2.Basics/Suppressions.html)
+- [Checkov: suppressing and skipping policies](https://www.checkov.io/2.Basics/Suppressing%20and%20Skipping%20Policies.html)
 - [hadolint rules](https://github.com/hadolint/hadolint#rules)
 - [gitleaks: configuration](https://github.com/gitleaks/gitleaks#configuration)
 - [OpenTofu: tests with mocked providers](https://opentofu.org/docs/cli/commands/test/)
